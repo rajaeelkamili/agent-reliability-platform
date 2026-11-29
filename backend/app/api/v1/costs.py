@@ -1,0 +1,20 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.session import get_db
+from app.schemas.costs import CostRecommendationRead
+from app.services import costs as svc
+
+router = APIRouter(prefix="/costs", tags=["costs"])
+
+
+@router.post("/recommendations/generate", response_model=list[CostRecommendationRead])
+async def generate(db: AsyncSession = Depends(get_db)):
+    return await svc.generate_recommendations(db)
+
+
+@router.get("/recommendations", response_model=list[CostRecommendationRead])
+async def list_recs(status: str | None = Query(None), db: AsyncSession = Depends(get_db)):
+    return await svc.list_recommendations(db, status)
