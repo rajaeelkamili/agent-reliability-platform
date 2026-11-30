@@ -1,13 +1,44 @@
-from fastapi import APIRouter, Depends
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import Principal, require_read
 from app.db.session import get_db
-from app.schemas.analytics import AnalyticsSummary
+from app.schemas.analytics import AnalyticsSummary, RCAReport
 from app.services import analytics as svc
+from app.services import rca as rca_svc
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 
 @router.get("/summary", response_model=AnalyticsSummary)
-async def summary(db: AsyncSession = Depends(get_db)):
-    return await svc.summary(db)
+async def summary(
+    principal: Principal = Depends(require_read),
+    db: AsyncSession = Depends(get_db),
+):
+    return await svc.summary(db, principal.tenant_id)
+
+
+@router.get("/rca", response_model=RCAReport)
+async def rca(
+    trace_id: str | None = Query(None),
+    window_hours: int = Query(24, ge=1, le=720),
+    principal: Principal = Depends(require_read),
+    db: AsyncSession = Depends(get_db),
+):
+    parsed: uuid.UUID | None = None
+    if trace_id:
+        try:
+            parsed = uuid.UUID(trace_id)
+        except ValueError as exc:
+            raise HTTPException(422, "trace_id must be a UUID") from exc
+    try:
+        return await rca_svc.report(
+            db,
+            principal.tenant_id,
+            window_hours=window_hours,
+            trace_id=parsed,
+        )
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc

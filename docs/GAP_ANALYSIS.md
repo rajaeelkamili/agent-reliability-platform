@@ -1,0 +1,67 @@
+# Gap Analysis
+
+This document records the difference between the original repository and the AETHER brief. It is
+the audit that justified the migration rather than a rewrite.
+
+Status legend: **Implemented**, **Partial**, **Missing**.
+
+## Original state (commit `ec439d2`)
+
+The repository was an early MVP: FastAPI routers, SQLAlchemy models, a React shell, and two smoke
+tests. It did not implement most of the brief and contained fabricated metrics.
+
+Verified at audit time:
+
+- `pytest` had 2 smoke tests.
+- `npm run build` passed.
+- `pip install ./backend` failed with `Multiple top-level packages discovered in a flat-layout`.
+- `backend/alembic/versions/` was empty; schema came from `create_all`.
+- `require_api_key` was defined but never used by a route.
+- No tenant/project model, SDK, retention, queue, or experiments.
+- Routing shipped a hardcoded quality table.
+- Cost recommendations were emitted unconditionally with `$0.00` savings.
+- "Hallucination" detection was substring matching for uncertainty phrases.
+
+## Requirement gaps after Phase 1
+
+| Area | Status | Notes |
+|---|---|---|
+| Vendor-neutral SDK | Partial | Sync Python SDK with batching/redaction; no OTel bridge |
+| Batch/async ingestion | Partial | Batch endpoint implemented; queue/worker still missing |
+| Idempotent ingestion | Implemented | `Idempotency-Key`, replay, and conflict detection |
+| Trace reconstruction | Partial | Timeline, self-time, critical path, orphan warnings; no UI |
+| OTLP ingestion | Missing | Backend exports self-telemetry only |
+| Multi-dimensional evaluation | Partial | exact/contains/token-F1/judge; no groundedness/retrieval/safety |
+| Evaluator versioning/uncertainty | Implemented | Versions, config/code hashes, per-item results, bootstrap CIs |
+| Reproducible benchmarking | Implemented | Dataset hashes, trials, CIs, p50/p95/p99, mock/real manifest |
+| Intelligent routing | Partial | Measured quality, evidence, hard budgets; no fallback chain |
+| Root-cause analysis | Partial | Trace/tenant hypotheses with evidence; no config correlation |
+| Controlled experiments | Partial | Canary + shadow + regression gate + rollback + approval implemented; sequential A/B and human-in-the-loop workflow open |
+| Budget governance | Implemented | Budgets, status, alerts, hard-stop routing enforcement |
+| Reliability analytics/SLOs | Partial | SLOs with burn/breach evidence and ranked RCA; no deployment correlation |
+| Developer SDK/console/integrations | Partial | Python SDK + REST + console shell; no OTel bridge or framework integrations |
+| Domain models/versioned APIs | Partial | `/api/v1`, explicit models; no OpenAPI snapshot/contract tests |
+| Tenancy/authz | Implemented | Tenant/project rows, scoped hashed keys, tests |
+| Migrations | Implemented | Initial migration + `alembic check` in CI |
+| Async processing separation | Missing | Provider calls still run inside HTTP handlers |
+| Secrets/prompt redaction | Partial | Log redaction implemented; payload retention policy missing |
+| Tests | Partial | 44 backend tests; no load, contract, or e2e suites |
+| Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose; no worker or Grafana provisioning |
+| Seeded demo data | Missing | Only model registry seed; no realistic scenario |
+| Documentation set | Partial | Architecture, ADRs, data model, API, threat model, PRD, plan |
+
+## Why migration, not rewrite
+
+The trace/span schema, async SQLAlchemy setup, settings, React shell, and Compose scaffolding are
+reusable. Phase 1 extended them in place and kept the public `/api/v1` paths. The remaining work is
+additive: new tables, workers, evaluators, and console views.
+
+## Risks carried into Phase 2
+
+1. Provider calls, evaluation, benchmarking, and batch ingestion are synchronous; a slow provider
+   can exhaust request workers.
+2. Trace/span payloads are unbounded JSONB; large prompts can bloat the database.
+3. Tenant isolation is application-level; a missed `WHERE tenant_id` is a cross-tenant bug. RLS is
+   planned.
+4. The dev bootstrap key is a known secret if the compose defaults are deployed unchanged.
+5. No rate limiting or payload-size enforcement at the edge yet.

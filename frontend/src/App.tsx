@@ -27,8 +27,8 @@ export default function App() {
     <div className="flex min-h-screen">
       <aside className="w-64 bg-white border-r border-slate-200 p-4 flex flex-col">
         <div className="mb-6">
-          <h1 className="text-lg font-bold text-brand-600">ARP Platform</h1>
-          <p className="text-xs text-slate-500">Agent Reliability & Cost</p>
+          <h1 className="text-lg font-bold text-brand-600">AETHER</h1>
+          <p className="text-xs text-slate-500">Agent reliability control plane</p>
         </div>
         <nav className="space-y-1">
           {nav.map((n) => (

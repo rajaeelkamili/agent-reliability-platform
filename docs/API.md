@@ -1,0 +1,243 @@
+# API Specification (v1)
+
+Base path: `/api/v1`. Interactive OpenAPI: `/docs`, schema: `/openapi.json`.
+
+## Authentication
+
+Send one of:
+
+```
+Authorization: Bearer <api-key>
+X-API-Key: <api-key>
+```
+
+Scopes:
+
+| Scope | Grants |
+|---|---|
+| `ingest` | Create/update traces and spans |
+| `read` | Query traces, analytics, models, evaluations, decisions |
+| `admin` | All of the above plus model/dataset/benchmark/routing/cost mutations |
+
+`AUTH_REQUIRED=false` resolves unauthenticated requests to the bootstrap tenant. Never use that in
+a shared environment.
+
+## Errors
+
+Errors use `application/problem+json`:
+
+```json
+{
+  "type": "about:blank",
+  "title": "trace not found",
+  "status": 404,
+  "detail": "trace not found",
+  "instance": "/api/v1/traces/...",
+  "request_id": "5f0c..."
+}
+```
+
+`X-Request-ID` is returned on every response and included in logs.
+
+## Pagination
+
+List endpoints use `limit` and `offset` today. Cursor pagination is planned for traces once
+volume requires it. Responses include `limit` and `offset` where applicable.
+
+## Endpoints
+
+### Health
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/health` | none | Legacy status |
+| GET | `/health/live` | none | Process liveness |
+| GET | `/health/ready` | none | PostgreSQL readiness; 503 when unavailable |
+
+### Traces
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| POST | `/traces` | ingest | Create a trace |
+| GET | `/traces` | read | List traces (`agent_name`, `status`, `limit`, `offset`) |
+| GET | `/traces/{trace_id}` | read | Trace with spans |
+| PATCH | `/traces/{trace_id}` | ingest | Update status/totals/metadata |
+| POST | `/traces/{trace_id}/finalize` | ingest | Aggregate spans and close the trace |
+| POST | `/traces/spans` | ingest | Add a span to an existing trace |
+| GET | `/traces/{trace_id}/timeline` | read | Tree, critical path, self-time attribution |
+| POST | `/traces/{trace_id}/detect-failures` | admin | Run failure detection |
+
+### Ingestion
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| POST | `/ingest/traces` | ingest | Idempotent batch ingest of traces and spans |
+
+`Idempotency-Key` is required. A replay with the same key and payload returns the original result
+with `replay: true`; reusing a key with a different payload returns `409`. Batches above
+`MAX_INGEST_BATCH_SIZE` return `413`.
+
+```bash
+curl -X POST http://localhost:8000/api/v1/ingest/traces \
+  -H "X-API-Key: $AETHER_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "traces": [{
+      "id": "7f3d0e5a-3b9a-4f1c-9d1e-2b8a6c4d5e6f",
+      "agent_name": "support-agent",
+      "status": "completed",
+      "spans": [
+        {"name": "plan", "kind": "chain", "tokens_input": 120, "tokens_output": 30},
+        {"name": "call-model", "kind": "llm", "model": "gpt-4o-mini",
+         "tokens_input": 800, "tokens_output": 220, "cost_usd": 0.0009}
+      ]
+    }]
+  }'
+```
+
+Spans are upserted by id, may arrive before their parent (the parent reference is logical, not a
+foreign key), and a missing parent is reported as an orphan rather than failing the batch.
+
+The timeline response includes `wall_clock_ms`, `critical_path`, `critical_path_ms`, per-span
+`self_ms` and `percent_of_trace`, `orphans`, and `warnings` (incomplete trace, missing parent,
+overlapping siblings).
+
+Example:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/traces \
+  -H "X-API-Key: $AETHER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"agent_name":"support-agent","status":"running","metadata":{"env":"demo"}}'
+```
+
+### Models
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| GET | `/models` | read | List registry models (seeds defaults for the tenant) |
+| POST | `/models` | admin | Register a model |
+| GET | `/models/{model_id}` | read | Get a model |
+
+### Evaluations
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| POST | `/evaluations/datasets` | admin | Create a dataset |
+| GET | `/evaluations/datasets` | read | List datasets |
+| POST | `/evaluations/datasets/{id}/items` | admin | Add an item; increments the dataset version |
+| POST | `/evaluations/evaluators` | admin | Register an evaluator |
+| GET | `/evaluations/evaluators` | read | List evaluators |
+| POST | `/evaluations/evaluators/{id}/versions` | admin | Register an evaluator version |
+| GET | `/evaluations/evaluators/{id}/versions` | read | List evaluator versions |
+| POST | `/evaluations/runs` | admin | Create a run |
+| POST | `/evaluations/runs/{id}/execute` | admin | Execute (synchronous) |
+| GET | `/evaluations/runs` | read | List runs |
+| GET | `/evaluations/runs/{id}` | read | Get a run |
+| GET | `/evaluations/runs/{id}/results` | read | Per-item results |
+
+Built-in evaluators: `exact_match`, `contains`, `token_f1`, `judge`. A run stores the evaluator
+version, seed, temperature, and dataset hash. Execution fails if the dataset changed after the run
+was created. `metrics` includes `score_mean`, `accuracy`, `score_ci95_low`, `score_ci95_high`,
+`confidence_method`, `samples`, `scored`, `errors`, `error_rate`, `coverage`, `simulation`,
+`evaluator`, `evaluator_version`, `dataset_hash`, and `limitations`.
+
+The `judge` evaluator calls the configured provider with a rubric and parses a numeric score. It is
+not calibrated by default; treat its scores as unvalidated until a calibration record exists.
+
+### Experiments
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| POST | `/experiments` | admin | Create an experiment (draft) |
+| GET | `/experiments` | read | List experiments |
+| GET | `/experiments/{experiment_id}` | read | Get one |
+| GET | `/experiments/{experiment_id}/events` | read | Audit event trail (newest first, capped at 100) |
+| POST | `/experiments/{experiment_id}/submit` | admin | `draft -> pending_approval` |
+| POST | `/experiments/{experiment_id}/approve` | admin | `pending_approval -> approved` (optional note body) |
+| POST | `/experiments/{experiment_id}/reject` | admin | `pending_approval -> rejected` (optional note body) |
+| POST | `/experiments/{experiment_id}/start` | admin | `approved -> running` |
+| POST | `/experiments/{experiment_id}/evaluate` | admin | Run baseline vs candidate evaluation (`running` only) |
+| POST | `/experiments/{experiment_id}/rollback` | admin | Manual rollback (`running`/`completed`/`approved`) |
+| GET | `/experiments/{experiment_id}/assignment?subject_id=...` | read | Deterministic canary assignment |
+
+Lifecycle: `draft -> pending_approval -> approved -> running -> completed|rolled_back`, plus
+`rejected`. Start before approval returns `409`; evaluate before start returns `409`. Evaluating a
+running experiment executes baseline and candidate benchmark runs against the bound dataset and
+compares `score_mean`: a regression beyond `max_regression` sets status to `rolled_back` and records
+the decision in `evidence`; otherwise status is `completed` with outcome `promoted` or `inconclusive`.
+
+### Benchmarks
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| POST | `/benchmarks/runs` | admin | Create a run |
+| POST | `/benchmarks/runs/{id}/execute` | admin | Execute (synchronous) |
+| GET | `/benchmarks/runs` | read | List runs |
+| GET | `/benchmarks/runs/{id}/results` | read | Results |
+
+`config` accepts `model_ids`, `evaluator`, `evaluator_version`, `seed`, `temperature`, and `trials`.
+A run stores the dataset hash and fails if the dataset changed. Results include `score_mean`,
+`score_ci95_low`, `score_ci95_high`, `latency_ms_p50`, `latency_ms_p95`, `latency_ms_p99`,
+`trials`, `errors`, `simulation`, and `details` (coverage, error rate, provider mode, evaluator).
+
+### Routing
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| POST | `/routing/decide` | admin | Evaluate constraints and record a decision |
+| GET | `/routing/decisions` | read | List decisions |
+
+The request accepts `task`, `agent_name`, and `constraints`. Decision response includes
+`policy_version`, `reason`, and `evidence.candidates` with `quality_source`, `latency_source`,
+`score`, and rejection reasons. If nothing matches, the chosen model is `null` and
+`constraint_relaxation` is `none`. An exceeded hard-stop budget blocks every candidate and adds the
+budget to `evidence.budget`.
+
+### SLOs and budgets
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| POST | `/slos` | admin | Create an SLO |
+| GET | `/slos` | read | List SLOs |
+| GET | `/slos/status` | read | Compute status from traces |
+| POST | `/budgets` | admin | Create a budget |
+| GET | `/budgets` | read | List budgets |
+| GET | `/budgets/status` | read | Spend, utilization, and alert status |
+
+SLO status reports success/error rate, p95 latency, burn rate, breach reasons, and the evidence
+counts. Budget status reports spend, remaining budget, utilization, and `ok`/`warning`/`exceeded`.
+
+### Costs
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| POST | `/costs/recommendations/generate` | admin | Generate evidence-based recommendations |
+| GET | `/costs/recommendations` | read | List recommendations |
+
+### Failures
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| GET | `/failures` | read | List failures (`type`, `limit`) |
+| POST | `/failures/detect-all` | admin | Detect failures for the tenant |
+
+### Analytics
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| GET | `/analytics/summary` | read | Success/error rate, latency, cost, tokens, failure counts, model usage |
+| GET | `/analytics/rca` | read | Ranked trace or tenant hypotheses with evidence (`trace_id`, `window_hours`) |
+
+The RCA response lists hypotheses with a category, confidence, score, evidence, and an explicit
+caveat that associations are not causal. Tenant scope ranks elevated agent failure rates and model
+span error rates against the window baseline; trace scope links failed/slow spans and recorded
+failures to the trace.
+
+## Versioning policy
+
+- Breaking changes require a new path version (`/api/v2`).
+- Additive fields are allowed in v1.
+- Deprecations are announced in the OpenAPI description and docs before removal.
+- Contract tests and an OpenAPI snapshot will be added in Phase 2.

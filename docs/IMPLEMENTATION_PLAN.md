@@ -1,0 +1,153 @@
+# Implementation Plan
+
+The plan is phased so each phase has verifiable acceptance criteria. A phase is not complete until
+its tests pass and its migration check is clean.
+
+## Phase 0 — Audit and blueprint (complete)
+
+Deliverables: gap analysis, PRD, ADRs, data model, API spec, threat model, architecture, plan.
+
+Acceptance: documents exist and describe the implemented state honestly.
+
+## Phase 1 — Foundations (complete)
+
+Scope:
+
+- Fix packaging (`pyproject.toml` build system and package discovery).
+- Add tenant/project/API-key models; scope every row and service query.
+- Hashed API keys with `ingest`, `read`, `admin` scopes; auth dependency wired to routes.
+- Alembic initial migration; remove `create_all`; readiness probe.
+- Request IDs, problem+json errors, structured log redaction, HTTP metrics.
+- Deterministic mock provider labelled `simulation`.
+- Remove fabricated routing quality and decorative cost recommendations.
+- Tenant-scoped analytics, failures, routing, costs, evaluations, benchmarks.
+- Tests: health, traces, tenancy/isolation, scopes, routing evidence, costs, failure idempotency.
+- CI: install, migrations, `alembic check`, ruff, pytest, frontend build.
+- Compose: healthchecks, bootstrap key, migration-on-start.
+
+Acceptance (verified):
+
+- `pytest` 17 passed against an isolated `arp_test` database.
+- `ruff check` clean.
+- `alembic check` reports no pending operations.
+- `pip install ./backend` resolves as `aether-platform-0.2.0`.
+- `npm run build` passes.
+
+## Phase 2 — Ingestion and trace reconstruction (core complete)
+
+Implemented:
+
+- `POST /api/v1/ingest/traces` batch endpoint with a required `Idempotency-Key`; replays return
+  the stored result, conflicting payloads return `409`, oversized batches return `413`.
+- Span upsert by id; spans may arrive before their parent because the parent reference is logical.
+- `ingest_batches` table stores the idempotency key, request hash, and result.
+- `is_complete`, `otel_trace_id`, and `otel_span_id` columns for partial and OTLP-shaped traces.
+- `GET /api/v1/traces/{id}/timeline`: tree depth, self time, percent of trace, critical path, and
+  explicit warnings for incomplete traces, orphans, and overlapping siblings.
+
+Verified by tests: duplicate delivery creates no duplicate rows; a child span can arrive before its
+parent; an orphan is flagged; critical path and self time match a fixture trace.
+
+Still open in this phase:
+
+- OTLP/HTTP receiver mapping `gen_ai.*` attributes into spans.
+- Redis Streams producer + worker and asynchronous `202` processing.
+- Payload-size enforcement beyond the batch-count limit; redaction policy; retention job.
+- Load test with a measured target (e.g. 500 spans/s sustained) and a published result.
+- Console waterfall view.
+
+## Phase 3 — Evaluation engine (core complete)
+
+Implemented:
+
+- `evaluators` and `evaluator_versions` tables with code/config hashes and calibration storage.
+- Built-in deterministic/reference evaluators (`exact_match`, `contains`, `token_f1`) and a
+  provider-backed `judge` with rubric, scale, seed, and temperature.
+- Per-item `eval_results` rows with score, pass/fail, error, and details.
+- Seeded bootstrap confidence intervals over scores.
+- Dataset content hashes and versions; a run fails if the dataset changed after creation.
+- Explicit errors for missing expected answers and provider failures; coverage is reported.
+
+Still open: judge calibration workflow/report, groundedness/retrieval/safety/format evaluators,
+human feedback ingestion, and an async evaluator worker.
+
+## Phase 4 — Reproducible benchmarking (core complete)
+
+Implemented:
+
+- Dataset hash manifest, evaluator version, seed, temperature, trials, and provider mode stored on
+  each run.
+- Repeated trials per item; per-item mean scores; seeded bootstrap confidence intervals.
+- Nearest-rank p50/p95/p99 latency, token and cost totals, coverage, and error rate.
+- Reruns are deterministic under the mock provider and fail if the dataset changed.
+- Results expose `score_mean`, confidence bounds, p99, trials, errors, and simulation.
+
+Still open: report export, a provider error taxonomy, a worker-based runner, and a published
+real-provider benchmark.
+
+## Phase 5 — Reliability analytics, SLOs, RCA (core complete)
+
+Implemented:
+
+- SLOs per tenant/agent with objective, window, latency target, and error-rate target.
+- SLO status computed from traces: success/error rate, p95 latency, burn rate, breach reasons, and
+  evidence counts. No-data is reported as `no_data`, never as meeting.
+- RCA endpoint with trace scope (failed/slow spans, recorded failures, incomplete data) and tenant
+  scope (elevated agent failure rate, model span error rate). Hypotheses carry evidence,
+  confidence, and an explicit non-causal caveat.
+- Existing analytics summary remains trace-derived.
+
+Still open: retry/timeout effectiveness and config-change/deployment correlation.
+
+## Phase 6 — Routing, budgets, policies (core complete)
+
+Implemented:
+
+- Routing policy version, candidate evidence, measured/unmeasured quality, and explicit
+  non-relaxation.
+- Budgets per agent/project with daily/weekly/monthly periods, spend, utilization, remaining
+  budget, alert threshold, and `ok`/`warning`/`exceeded` status.
+- Hard-stop budgets block every routing candidate and record the budget in decision evidence.
+- Budget status and SLO status endpoints.
+
+Still open: per-task-class measured model statistics, fallback chains, availability probes, and
+immutable audit records for budget/policy changes.
+
+## Phase 7 — Experiments and approvals (core complete)
+
+Implemented:
+
+- Experiments with baseline/candidate models, dataset binding, and guardrail thresholds
+  (`min_improvement`, `max_regression`).
+- Canary modes with traffic percentage (`canary`) or shadow evaluation (`shadow`).
+- Stateful lifecycle with approval gates: `draft -> pending_approval -> approved|rejected`,
+  `approved -> running`, `running -> completed|rolled_back`, plus `rolled_back` terminal state.
+- Approval transitions are recorded as `experiment_events` audit rows with actor and note.
+- Regression-triggered rollback: evaluation compares baseline vs candidate `score_mean` and rolls the
+  experiment back when the candidate regresses beyond `max_regression`.
+- Canary assignment is deterministic per `(experiment, subject)` and bounded by traffic percentage.
+
+Verified by tests: unapproved start returns `409`; approval is required before start; a canary
+regression triggers rollback with the decision recorded in `evidence`; assignments stay within the
+configured traffic split.
+
+Still open: sequential A/B tests, shadow traffic wired into the routing layer, and a human-in-the-loop
+approval workflow outside the admin API.
+
+Acceptance: a canary regression triggers rollback; approval is required and recorded.
+
+## Phase 8 — SDK, docs, demo, hardening (SDK core complete)
+
+Implemented:
+
+- Synchronous Python SDK (`sdk/python`) with nested trace/span context managers and automatic
+  parent references.
+- Buffered batching, `Idempotency-Key` per flush with retry reuse, and `4xx` fail-fast semantics.
+- Recursive secret redaction and field truncation, with prompt content stored by default.
+- SDK unit tests (`httpx.MockTransport`) and a CI job; a live SDK → API → timeline check passed
+  locally.
+
+Still open: asyncio client, OTel bridge, OpenAI/LangChain auto-instrumentation, a seeded demo
+scenario, load/security/DR tests, and tested operational runbooks.
+
+Acceptance: SDK produces an end-to-end trace — met locally; demo and runbooks remain.

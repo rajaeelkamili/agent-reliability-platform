@@ -18,6 +18,8 @@ class EvalDatasetRead(BaseModel):
     name: str
     description: str | None
     kind: str
+    version: int
+    content_hash: str | None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -32,6 +34,10 @@ class EvalItemCreate(BaseModel):
 class EvalRunCreate(BaseModel):
     dataset_id: uuid.UUID
     model_id: uuid.UUID | None = None
+    evaluator: str = "contains"
+    evaluator_version: int | None = None
+    seed: int = 0
+    temperature: float = 0.0
     config: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -39,11 +45,63 @@ class EvalRunRead(BaseModel):
     id: uuid.UUID
     dataset_id: uuid.UUID
     model_id: uuid.UUID | None
+    evaluator_version_id: uuid.UUID | None
+    dataset_hash: str | None
     status: str
     metrics: dict[str, Any]
     config: dict[str, Any]
     created_at: datetime
     completed_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class EvaluatorCreate(BaseModel):
+    name: str
+    kind: str = "deterministic"
+    description: str | None = None
+
+
+class EvaluatorRead(BaseModel):
+    id: uuid.UUID
+    name: str
+    kind: str
+    description: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class EvaluatorVersionCreate(BaseModel):
+    version: int = 1
+    config: dict[str, Any] = Field(default_factory=dict)
+    code_hash: str | None = None
+    calibration: dict[str, Any] = Field(default_factory=dict)
+
+
+class EvaluatorVersionRead(BaseModel):
+    id: uuid.UUID
+    evaluator_id: uuid.UUID
+    version: int
+    config: dict[str, Any]
+    code_hash: str | None
+    calibration: dict[str, Any]
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class EvalResultRead(BaseModel):
+    id: uuid.UUID
+    run_id: uuid.UUID
+    item_id: uuid.UUID
+    evaluator_version_id: uuid.UUID
+    score: float
+    passed: bool
+    confidence: float | None
+    error: str | None
+    details: dict[str, Any]
+    created_at: datetime
 
     model_config = {"from_attributes": True}
 

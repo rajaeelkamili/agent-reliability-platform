@@ -1,0 +1,260 @@
+from __future__ import annotations
+
+import hashlib
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.time import ensure_utc
+from app.models.entities import IngestBatch
+from app.models.trace import AgentTrace, Span
+from app.schemas.ingest import (
+    IngestBatchRequest,
+    IngestBatchResponse,
+    IngestSpan,
+    IngestTrace,
+    IngestTraceResult,
+)
+
+
+class IdempotencyConflict(Exception):
+    pass
+
+
+class IngestConflict(Exception):
+    pass
+
+
+def _request_hash(payload: IngestBatchRequest) -> str:
+    return hashlib.sha256(payload.model_dump_json().encode("utf-8")).hexdigest()
+
+
+def _span_defaults(payload: IngestSpan, tenant_id: uuid.UUID, trace_id: uuid.UUID) -> dict:
+    now = datetime.now(UTC)
+    started_at = ensure_utc(payload.started_at) or now
+    ended_at = ensure_utc(payload.ended_at)
+    latency = payload.latency_ms
+    if latency is None and ended_at is not None:
+        latency = (ended_at - started_at).total_seconds() * 1000
+    return {
+        "id": payload.id or uuid.uuid4(),
+        "tenant_id": tenant_id,
+        "trace_id": trace_id,
+        "otel_span_id": payload.otel_span_id,
+        "parent_span_id": payload.parent_span_id,
+        "name": payload.name,
+        "kind": payload.kind or "chain",
+        "status": payload.status or "ok",
+        "started_at": started_at,
+        "ended_at": ended_at,
+        "latency_ms": latency,
+        "input": payload.input,
+        "output": payload.output,
+        "attributes": payload.attributes or {},
+        "error": payload.error,
+        "tokens_input": payload.tokens_input or 0,
+        "tokens_output": payload.tokens_output or 0,
+        "cost_usd": payload.cost_usd or 0.0,
+        "model": payload.model,
+    }
+
+
+async def _upsert_trace(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID | None,
+    payload: IngestTrace,
+) -> tuple[AgentTrace, bool, int, int]:
+    trace_id = payload.id or uuid.uuid4()
+    trace = await db.get(AgentTrace, trace_id)
+    if trace is not None and trace.tenant_id != tenant_id:
+        raise IngestConflict("trace id already belongs to another tenant")
+    created = trace is None
+    terminal = payload.status in {"completed", "failed", "cancelled"}
+    started_at = ensure_utc(payload.started_at)
+    ended_at = ensure_utc(payload.ended_at)
+    if trace is None:
+        trace = AgentTrace(
+            id=trace_id,
+            tenant_id=tenant_id,
+            project_id=project_id,
+            otel_trace_id=payload.otel_trace_id,
+            agent_name=payload.agent_name or "unknown",
+            status=payload.status or "running",
+            started_at=started_at or datetime.now(UTC),
+            ended_at=ended_at,
+            is_complete=terminal and payload.ended_at is not None,
+            metadata_=payload.metadata or {},
+        )
+        db.add(trace)
+        await db.flush()
+    else:
+        if payload.otel_trace_id:
+            trace.otel_trace_id = payload.otel_trace_id
+        if payload.agent_name and payload.agent_name != "unknown":
+            trace.agent_name = payload.agent_name
+        if payload.status:
+            trace.status = payload.status
+        if started_at is not None:
+            trace.started_at = min(trace.started_at, started_at)
+        if ended_at is not None:
+            trace.ended_at = ended_at
+        if payload.metadata:
+            trace.metadata_ = {**(trace.metadata_ or {}), **payload.metadata}
+        if terminal and trace.ended_at is not None:
+            trace.is_complete = True
+
+    spans_created = 0
+    spans_updated = 0
+    for span_payload in payload.spans:
+        span_id = span_payload.id or uuid.uuid4()
+        span = await db.get(Span, span_id)
+        if span is not None and span.tenant_id != tenant_id:
+            raise IngestConflict("span id already belongs to another tenant")
+        if span is None:
+            db.add(Span(**_span_defaults(span_payload, tenant_id, trace.id)))
+            spans_created += 1
+        else:
+            if span.trace_id != trace.id:
+                raise IngestConflict("span id already belongs to another trace")
+            if span_payload.otel_span_id:
+                span.otel_span_id = span_payload.otel_span_id
+            if span_payload.parent_span_id is not None:
+                span.parent_span_id = span_payload.parent_span_id
+            if span_payload.kind:
+                span.kind = span_payload.kind
+            if span_payload.status:
+                span.status = span_payload.status
+            if span_payload.started_at is not None:
+                span.started_at = ensure_utc(span_payload.started_at)
+            if span_payload.ended_at is not None:
+                span.ended_at = ensure_utc(span_payload.ended_at)
+            if span_payload.latency_ms is not None:
+                span.latency_ms = span_payload.latency_ms
+            if span_payload.input is not None:
+                span.input = span_payload.input
+            if span_payload.output is not None:
+                span.output = span_payload.output
+            if span_payload.attributes:
+                span.attributes = {**(span.attributes or {}), **span_payload.attributes}
+            if span_payload.error is not None:
+                span.error = span_payload.error
+            if span_payload.tokens_input is not None:
+                span.tokens_input = span_payload.tokens_input
+            if span_payload.tokens_output is not None:
+                span.tokens_output = span_payload.tokens_output
+            if span_payload.cost_usd is not None:
+                span.cost_usd = span_payload.cost_usd
+            if span_payload.model is not None:
+                span.model = span_payload.model
+            spans_updated += 1
+        await db.flush()
+
+    totals = (
+        await db.execute(
+            select(
+                func.coalesce(func.sum(Span.tokens_input + Span.tokens_output), 0),
+                func.coalesce(func.sum(Span.cost_usd), 0.0),
+            ).where(Span.trace_id == trace.id, Span.tenant_id == tenant_id)
+        )
+    ).one()
+    trace.total_tokens = int(totals[0] or 0)
+    trace.total_cost_usd = float(totals[1] or 0.0)
+
+    return trace, created, spans_created, spans_updated
+
+
+async def ingest_batch(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID | None,
+    idempotency_key: str,
+    payload: IngestBatchRequest,
+) -> tuple[IngestBatchResponse, bool]:
+    request_hash = _request_hash(payload)
+    existing = (
+        await db.execute(
+            select(IngestBatch).where(
+                IngestBatch.tenant_id == tenant_id,
+                IngestBatch.idempotency_key == idempotency_key,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        if existing.request_hash != request_hash:
+            raise IdempotencyConflict(
+                "Idempotency-Key was already used with a different payload"
+            )
+        if existing.status != "completed" or not existing.result:
+            raise IdempotencyConflict(
+                "A request with this Idempotency-Key is still being processed"
+            )
+        return IngestBatchResponse(**{**existing.result, "replay": True}), True
+
+    batch = IngestBatch(
+        tenant_id=tenant_id,
+        idempotency_key=idempotency_key,
+        request_hash=request_hash,
+        status="processing",
+        result={},
+    )
+    db.add(batch)
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        existing = (
+            await db.execute(
+                select(IngestBatch).where(
+                    IngestBatch.tenant_id == tenant_id,
+                    IngestBatch.idempotency_key == idempotency_key,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is None or existing.request_hash != request_hash:
+            raise IdempotencyConflict(
+                "Idempotency-Key was already used with a different payload"
+            ) from exc
+        if existing.status != "completed" or not existing.result:
+            raise IdempotencyConflict(
+                "A request with this Idempotency-Key is still being processed"
+            ) from exc
+        return IngestBatchResponse(**{**existing.result, "replay": True}), True
+
+    results: list[IngestTraceResult] = []
+    total_created = 0
+    total_updated = 0
+    try:
+        for trace_payload in payload.traces:
+            trace, created, spans_created, spans_updated = await _upsert_trace(
+                db, tenant_id, project_id, trace_payload
+            )
+            total_created += spans_created
+            total_updated += spans_updated
+            results.append(
+                IngestTraceResult(
+                    trace_id=str(trace.id),
+                    status="created" if created else "updated",
+                    spans_created=spans_created,
+                    spans_updated=spans_updated,
+                )
+            )
+        response = IngestBatchResponse(
+            batch_id=str(batch.id),
+            status="completed",
+            replay=False,
+            traces=results,
+            spans_accepted=total_created,
+            spans_updated=total_updated,
+        )
+        batch.status = "completed"
+        batch.result = response.model_dump(mode="json")
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+    return response, False

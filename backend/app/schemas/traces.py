@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 class SpanCreate(BaseModel):
     id: uuid.UUID | None = None
     trace_id: uuid.UUID
+    otel_span_id: str | None = None
     parent_span_id: uuid.UUID | None = None
     name: str
     kind: str = "chain"
@@ -30,6 +31,7 @@ class SpanCreate(BaseModel):
 class SpanRead(BaseModel):
     id: uuid.UUID
     trace_id: uuid.UUID
+    otel_span_id: str | None
     parent_span_id: uuid.UUID | None
     name: str
     kind: str
@@ -52,6 +54,7 @@ class SpanRead(BaseModel):
 
 class TraceCreate(BaseModel):
     id: uuid.UUID | None = None
+    otel_trace_id: str | None = None
     agent_name: str
     status: str = "running"
     started_at: datetime | None = None
@@ -63,13 +66,19 @@ class TraceCreate(BaseModel):
 
 class TraceRead(BaseModel):
     id: uuid.UUID
+    otel_trace_id: str | None
     agent_name: str
     status: str
     started_at: datetime
     ended_at: datetime | None
+    is_complete: bool
     total_tokens: int
     total_cost_usd: float
-    metadata: dict[str, Any] = Field(default_factory=dict, validation_alias="metadata_", serialization_alias="metadata")
+    metadata: dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias="metadata_",
+        serialization_alias="metadata",
+    )
     created_at: datetime
     updated_at: datetime
 

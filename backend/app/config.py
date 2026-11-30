@@ -1,34 +1,49 @@
 from __future__ import annotations
 
 from functools import lru_cache
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    app_name: str = "Agent Reliability & Cost Optimization Platform"
-    app_version: str = "0.1.0"
+    app_name: str = "AETHER"
+    app_version: str = "0.2.0"
+    environment: str = "development"
     debug: bool = False
     api_prefix: str = "/api/v1"
 
     database_url: str = "postgresql+asyncpg://arp:arp@localhost:5432/arp"
     redis_url: str = "redis://localhost:6379/0"
 
-    # LLM providers (OpenAI-compatible)
+    # LLM providers (OpenAI-compatible). Empty key => deterministic mock provider.
     openai_api_key: str | None = None
     openai_base_url: str | None = None
     default_llm_model: str = "gpt-4o-mini"
 
     # Observability
-    otel_service_name: str = "arp-backend"
+    otel_service_name: str = "aether-backend"
     otel_exporter_otlp_endpoint: str | None = None
     prometheus_enabled: bool = True
+    log_level: str = "INFO"
 
-    # Security
+    # Security / tenancy
+    auth_required: bool = False
     api_key_header: str = "X-API-Key"
-    require_api_key: bool = False
-    api_keys: str = ""  # comma separated
+    # Comma separated raw keys accepted in addition to database-backed keys.
+    # Intended for local development and CI only.
+    api_keys: str = ""
+    bootstrap_tenant_slug: str = "default"
+    bootstrap_tenant_name: str = "Default Tenant"
+    bootstrap_project_slug: str = "default"
+    bootstrap_project_name: str = "Default Project"
+    # Raw key created for the bootstrap tenant at startup. Never logged.
+    bootstrap_api_key: str | None = None
+
+    # Ingestion limits
+    max_ingest_batch_size: int = 500
+    max_payload_bytes: int = 2_000_000
 
     cors_origins: str = "*"
 

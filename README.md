@@ -1,53 +1,155 @@
-# AI Agent Reliability & Cost Optimization Platform
+# AETHER
 
-A production-oriented platform to monitor, evaluate, and optimize the reliability, performance, and cost of AI agents and LLM applications.
+AETHER is an observability, evaluation, reliability and cost-optimization control plane for AI
+agents and LLM applications. It is built to explain *why* an execution failed, whether a change
+improved quality, what a run cost, and why a model was selected — with evidence, not decoration.
+
+> **Status:** Phases 1–7 are implemented to varying depth: tenancy/auth, idempotent ingestion,
+> trace timelines, versioned evaluators, reproducible benchmarking, SLOs, budgets with hard-stop
+> routing, controlled experiments with approval gates and regression rollback, and a Python SDK for
+> trace ingestion. OTLP ingestion, the async worker, and the console views remain. See
+> [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Simulations are labelled; no
+> performance numbers are fabricated.
+
+## What works today
+
+- Versioned REST API (`/api/v1`) with OpenAPI docs at `/docs`.
+- Tenant/project isolation and hashed, scoped API keys (`ingest`, `read`, `admin`).
+- Idempotent batch ingestion (`/api/v1/ingest/traces`) with replay and conflict detection.
+- Trace/span ingestion with parent-child relationships and cost/token aggregation.
+- Trace timeline API with self-time attribution, critical path, and orphan/incomplete warnings.
+- Model registry, datasets, and a versioned evaluator registry (`exact_match`, `contains`,
+  `token_f1`, `judge`) with per-item results and seeded bootstrap confidence intervals.
+- Reproducible benchmarks with immutable dataset hashes, repeated trials, p50/p95/p99, coverage,
+  error rates, and confidence intervals.
+- SLOs computed from traces with burn rate and breach evidence.
+- RCA endpoint with trace- and tenant-scoped hypotheses, evidence, and non-causal caveats.
+- Budgets per agent/project with spend, utilization, alerts, and hard-stop routing enforcement.
+- Controlled experiments: baseline/candidate runs, canary traffic splits, shadow evaluation, guardrail
+  thresholds (`min_improvement`, `max_regression`), regression-triggered rollback, and an approval
+  event trail (`draft -> pending_approval -> approved -> running -> completed|rolled_back`).
+- Failure detection with deterministic fingerprints (idempotent).
+- Routing decisions that list candidates, rejection reasons, policy version, and whether quality
+  is measured or unmeasured. Constraints are never silently relaxed.
+- Cost recommendations backed by a price counterfactual or an explicit upper bound.
+- Analytics: success/error rate, latency average, cost, tokens, failure counts, model usage.
+- Deterministic mock provider when `OPENAI_API_KEY` is empty (`simulation: true`).
+- Python SDK (`sdk/python`) with nested trace/span contexts, buffered batching, idempotent retries,
+  and secret redaction.
+- Alembic migrations, readiness checks, structured JSON logs with redaction, Prometheus metrics.
+- React/TypeScript console shell.
 
 ## Stack
-- Backend: Python, FastAPI, SQLAlchemy (async), PostgreSQL, Redis
-- AI: LangGraph, OpenAI-compatible APIs
-- Evaluation: custom pipelines (RAGAS/DeepEval optional)
-- Observability: OpenTelemetry, Prometheus, Grafana
-- Frontend: React, TypeScript, Vite, Tailwind, Recharts
-- Infra: Docker, docker-compose
 
-## Quick start (local)
+- Backend: Python 3.12, FastAPI, SQLAlchemy async, PostgreSQL, Alembic.
+- Frontend: React 18, TypeScript, Vite, Tailwind, Recharts.
+- Observability: OpenTelemetry export, Prometheus, Grafana, OTel Collector.
+- Deployment: Docker Compose.
 
-### Backend
+## Quick start (Docker)
+
 ```bash
+docker compose up --build
+```
+
+- Console: http://localhost:5173
+- API docs: http://localhost:8000/docs
+- Readiness: http://localhost:8000/api/v1/health/ready
+- Prometheus: http://localhost:9090
+- Grafana: http://localhost:3000
+
+The backend container runs `alembic upgrade head` before starting. Compose defaults are for local
+development: change `POSTGRES_PASSWORD`, `BOOTSTRAP_API_KEY`, and `GRAFANA_ADMIN_PASSWORD` before
+using it anywhere shared. Set `AUTH_REQUIRED=true` and configure `VITE_AETHER_API_KEY` for the
+console when auth is enforced.
+
+## Local development
+
+```bash
+docker run -d --name aether-pg -e POSTGRES_USER=arp -e POSTGRES_PASSWORD=arp \
+  -e POSTGRES_DB=arp -p 5432:5432 postgres:16
+
 cd backend
 cp .env.example .env
-# start postgres (docker)
-docker run -d --name arp-pg -e POSTGRES_USER=arp -e POSTGRES_PASSWORD=arp -e POSTGRES_DB=arp -p 5432:5432 postgres:16
-pip install -r requirements.txt  # or pip install -e .
+pip install -e ".[dev]"
+alembic upgrade head
 uvicorn app.main:app --reload
 ```
-API docs: http://localhost:8000/docs
 
-### Frontend
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-App: http://localhost:5173
 
-### Full stack via Docker
-```bash
-docker compose up --build
-```
+## Configuration
 
-## Modules
-- `/api/v1/traces` observability traces & spans
-- `/api/v1/models` LLM model registry
-- `/api/v1/benchmarks` LLM benchmarking
-- `/api/v1/evaluations` quality evaluation datasets & runs
-- `/api/v1/routing` intelligent model routing
-- `/api/v1/costs` cost optimization recommendations
-- `/api/v1/failures` failure detection
-- `/api/v1/analytics` reliability analytics
+See `backend/.env.example`. Important settings:
+
+| Setting | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `AUTH_REQUIRED` | Enforce API keys (true in shared environments) |
+| `BOOTSTRAP_API_KEY` | Raw key created for the bootstrap tenant; never logged |
+| `OPENAI_API_KEY` | Empty => deterministic mock provider |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP export for backend self-telemetry |
+| `MAX_INGEST_BATCH_SIZE` | Batch limit (used by Phase 2 ingestion) |
 
 ## Tests
+
 ```bash
 cd backend
 pytest
+ruff check app tests
+alembic check
 ```
+
+Tests create an isolated `<database>_test` database, run migrations, truncate between tests, and
+cover health, traces, tenancy isolation, scopes, routing evidence, cost evidence, failure
+idempotency, batch-ingest idempotency, partial traces, timeline/critical-path reconstruction,
+evaluator reproducibility, benchmark trials/confidence intervals, SLOs, RCA, and budget
+enforcement.
+They require a running PostgreSQL.
+
+```bash
+cd sdk/python
+pip install -e ".[dev]"
+pytest
+ruff check aether_sdk tests
+```
+
+The SDK tests use `httpx.MockTransport`, so they need no server or database.
+
+```bash
+cd frontend
+npm run build
+```
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Gap analysis](docs/GAP_ANALYSIS.md)
+- [PRD](docs/PRD.md)
+- [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+- [Data model](docs/DATA_MODEL.md)
+- [API](docs/API.md)
+- [Python SDK](docs/SDK.md)
+- [Threat model](docs/THREAT_MODEL.md)
+- ADRs: [storage](docs/adr/0001-telemetry-storage.md),
+  [tenancy/auth](docs/adr/0002-tenancy-and-auth.md),
+  [ingestion](docs/adr/0003-ingestion-contract.md),
+  [evaluation](docs/adr/0004-evaluation-and-benchmarking.md),
+  [routing/experiments](docs/adr/0005-routing-and-experiments.md)
+
+## Known limitations
+
+- Ingestion is synchronous batch; OTLP ingestion, an async worker, payload-size limits, and
+  retention are still open.
+- The timeline API exists; the console waterfall view is not built yet.
+- The judge evaluator is available but uncalibrated by default; calibrate it against a labelled set
+  before trusting its scores.
+- Benchmarks are synchronous; a worker-based runner is not implemented.
+- The SDK is synchronous and covers trace ingestion only; async, framework integrations, and
+  automatic LLM instrumentation are not implemented.
+- Tenant isolation is application-level; PostgreSQL RLS is planned.
+- The console is still a shell; the new APIs are not surfaced in the UI.
