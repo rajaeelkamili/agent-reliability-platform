@@ -66,6 +66,32 @@ avoid storing content.
 
 A runnable end-to-end example is in [`examples/sdk_quickstart.py`](../examples/sdk_quickstart.py).
 
+## OpenTelemetry exporter
+
+For applications already instrumented with OpenTelemetry, install the optional dependency and attach
+the exporter to a tracer provider:
+
+```bash
+pip install "aether-sdk[otel]"
+```
+
+```python
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+from aether_sdk.otel import AetherSpanExporter
+
+exporter = AetherSpanExporter("http://localhost:8000", api_key="...")
+provider = TracerProvider(resource=Resource.create({"service.name": "checkout-agent"}))
+provider.add_span_processor(BatchSpanProcessor(exporter))
+```
+
+The exporter posts OTLP/HTTP JSON to `/api/v1/otlp/v1/traces`. It maps `gen_ai.*`, `llm.*`,
+`traceloop.span.kind`, and `openinference.span.kind` attributes to AETHER spans, tokens, cost,
+model, and input/output payloads, and reports partial failures through OTLP's
+`partialSuccess.rejectedSpans`.
+
 ## Limitations
 
 - Synchronous only; there is no asyncio client.

@@ -136,7 +136,7 @@ approval workflow outside the admin API.
 
 Acceptance: a canary regression triggers rollback; approval is required and recorded.
 
-## Phase 8 — SDK, docs, demo, hardening (SDK core complete)
+## Phase 8 — SDK, docs, demo, hardening (SDK core + OTel bridge complete)
 
 Implemented:
 
@@ -144,10 +144,13 @@ Implemented:
   parent references.
 - Buffered batching, `Idempotency-Key` per flush with retry reuse, and `4xx` fail-fast semantics.
 - Recursive secret redaction and field truncation, with prompt content stored by default.
+- OpenTelemetry exporter bridge (`AetherSpanExporter`) posting OTLP/HTTP JSON to
+  `/api/v1/otlp/v1/traces`, with `gen_ai.*`/`llm.*` attribute mapping and optional
+  `opentelemetry-sdk` dependency (`aether-sdk[otel]`).
 - SDK unit tests (`httpx.MockTransport`) and a CI job; a live SDK → API → timeline check passed
   locally.
 
-Still open: asyncio client, OTel bridge, OpenAI/LangChain auto-instrumentation, a seeded demo
-scenario, load/security/DR tests, and tested operational runbooks.
+Still open: asyncio client, OpenAI/LangChain auto-instrumentation, a seeded demo scenario,
+load/security/DR tests, and tested operational runbooks.
 
 Acceptance: SDK produces an end-to-end trace — met locally; demo and runbooks remain.

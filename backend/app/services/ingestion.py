@@ -96,7 +96,7 @@ async def _upsert_trace(
             trace.otel_trace_id = payload.otel_trace_id
         if payload.agent_name and payload.agent_name != "unknown":
             trace.agent_name = payload.agent_name
-        if payload.status:
+        if payload.status and not (trace.status == "failed" and payload.status != "failed"):
             trace.status = payload.status
         if started_at is not None:
             trace.started_at = min(trace.started_at, started_at)

@@ -26,11 +26,11 @@ Verified at audit time:
 
 | Area | Status | Notes |
 |---|---|---|
-| Vendor-neutral SDK | Partial | Sync Python SDK with batching/redaction; no OTel bridge |
+| Vendor-neutral SDK | Partial | Sync Python SDK with batching/redaction; OTel exporter bridge |
 | Batch/async ingestion | Partial | Batch endpoint implemented; queue/worker still missing |
 | Idempotent ingestion | Implemented | `Idempotency-Key`, replay, and conflict detection |
 | Trace reconstruction | Partial | Timeline, self-time, critical path, orphan warnings; no UI |
-| OTLP ingestion | Missing | Backend exports self-telemetry only |
+| OTLP ingestion | Implemented | `/api/v1/otlp/v1/traces` accepts OTLP/HTTP JSON; SDK `AetherSpanExporter` |
 | Multi-dimensional evaluation | Partial | exact/contains/token-F1/judge; no groundedness/retrieval/safety |
 | Evaluator versioning/uncertainty | Implemented | Versions, config/code hashes, per-item results, bootstrap CIs |
 | Reproducible benchmarking | Implemented | Dataset hashes, trials, CIs, p50/p95/p99, mock/real manifest |
@@ -39,13 +39,13 @@ Verified at audit time:
 | Controlled experiments | Partial | Canary + shadow + regression gate + rollback + approval implemented; sequential A/B and human-in-the-loop workflow open |
 | Budget governance | Implemented | Budgets, status, alerts, hard-stop routing enforcement |
 | Reliability analytics/SLOs | Partial | SLOs with burn/breach evidence and ranked RCA; no deployment correlation |
-| Developer SDK/console/integrations | Partial | Python SDK + REST + console shell; no OTel bridge or framework integrations |
+| Developer SDK/console/integrations | Partial | Python SDK + REST + OTel exporter; console shell; no framework integrations |
 | Domain models/versioned APIs | Partial | `/api/v1`, explicit models; no OpenAPI snapshot/contract tests |
 | Tenancy/authz | Implemented | Tenant/project rows, scoped hashed keys, tests |
 | Migrations | Implemented | Initial migration + `alembic check` in CI |
 | Async processing separation | Missing | Provider calls still run inside HTTP handlers |
 | Secrets/prompt redaction | Partial | Log redaction implemented; payload retention policy missing |
-| Tests | Partial | 44 backend tests; no load, contract, or e2e suites |
+| Tests | Partial | 51 backend + 12 SDK tests; no load, contract, or e2e suites |
 | Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose; no worker or Grafana provisioning |
 | Seeded demo data | Missing | Only model registry seed; no realistic scenario |
 | Documentation set | Partial | Architecture, ADRs, data model, API, threat model, PRD, plan |

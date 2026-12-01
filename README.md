@@ -7,7 +7,8 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 > **Status:** Phases 1–7 are implemented to varying depth: tenancy/auth, idempotent ingestion,
 > trace timelines, versioned evaluators, reproducible benchmarking, SLOs, budgets with hard-stop
 > routing, controlled experiments with approval gates and regression rollback, and a Python SDK for
-> trace ingestion. OTLP ingestion, the async worker, and the console views remain. See
+> trace ingestion. OTLP/HTTP ingestion is available at `/api/v1/otlp/v1/traces` (plus the SDK's
+> `AetherSpanExporter`); the async worker and console views remain. See
 > [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Simulations are labelled; no
 > performance numbers are fabricated.
 
@@ -143,13 +144,14 @@ npm run build
 
 ## Known limitations
 
-- Ingestion is synchronous batch; OTLP ingestion, an async worker, payload-size limits, and
+- Ingestion is synchronous batch; an async worker, payload-size limits, and
   retention are still open.
 - The timeline API exists; the console waterfall view is not built yet.
 - The judge evaluator is available but uncalibrated by default; calibrate it against a labelled set
   before trusting its scores.
 - Benchmarks are synchronous; a worker-based runner is not implemented.
 - The SDK is synchronous and covers trace ingestion only; async, framework integrations, and
-  automatic LLM instrumentation are not implemented.
+  automatic LLM instrumentation are not implemented. (OTel export is available via
+  `AetherSpanExporter`.)
 - Tenant isolation is application-level; PostgreSQL RLS is planned.
 - The console is still a shell; the new APIs are not surfaced in the UI.

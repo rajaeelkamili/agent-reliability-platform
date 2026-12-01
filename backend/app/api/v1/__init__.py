@@ -10,12 +10,14 @@ from app.api.v1.governance import router as governance_router
 from app.api.v1.health import router as health_router
 from app.api.v1.ingest import router as ingest_router
 from app.api.v1.models import router as models_router
+from app.api.v1.otlp import router as otlp_router
 from app.api.v1.routing import router as routing_router
 from app.api.v1.traces import router as traces_router
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health_router)
 api_router.include_router(ingest_router)
+api_router.include_router(otlp_router)
 api_router.include_router(traces_router)
 api_router.include_router(models_router)
 api_router.include_router(benchmarks_router)

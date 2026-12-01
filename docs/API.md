@@ -112,6 +112,22 @@ curl -X POST http://localhost:8000/api/v1/traces \
   -d '{"agent_name":"support-agent","status":"running","metadata":{"env":"demo"}}'
 ```
 
+### OpenTelemetry (OTLP/HTTP)
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| POST | `/otlp/v1/traces` | ingest | OTLP/HTTP JSON trace export (`ExportTraceServiceRequest`) |
+
+AETHER accepts the OpenTelemetry JSON encoding of `ExportTraceServiceRequest` at
+`/api/v1/otlp/v1/traces` and answers with an `ExportTraceServiceResponse`, so stock
+OpenTelemetry exporters can point at `{base_url}/api/v1/otlp` without a sidecar. Protobuf
+encoding is not accepted; send `Content-Type: application/json`. Resource attributes map
+`service.name` to the agent name, span attributes map `gen_ai.*`/`llm.*` to model, tokens,
+cost, and input/output payloads, and `traceloop.span.kind`/`openinference.span.kind` override
+the span kind. Invalid trace or span ids are reported in `partialSuccess.rejectedSpans` rather
+than failing the whole batch. The Python SDK ships `AetherSpanExporter` for the
+`opentelemetry-sdk` tracer provider (`pip install aether-sdk[otel]`).
+
 ### Models
 
 | Method | Path | Scope | Description |
