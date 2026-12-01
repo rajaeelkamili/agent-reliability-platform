@@ -1,6 +1,6 @@
 import { Routes, Route, NavLink } from "react-router-dom";
 import {
-  LayoutDashboard, Activity, Cpu, BarChart3, FlaskConical, Route as RouteIcon, DollarSign, AlertTriangle,
+  LayoutDashboard, Activity, Cpu, BarChart3, FlaskConical, Route as RouteIcon, DollarSign, AlertTriangle, GitBranch,
 } from "lucide-react";
 import Dashboard from "./pages/Dashboard";
 import Traces from "./pages/Traces";
@@ -9,6 +9,7 @@ import Benchmarks from "./pages/Benchmarks";
 import Evaluations from "./pages/Evaluations";
 import Routing from "./pages/Routing";
 import Costs from "./pages/Costs";
+import Experiments from "./pages/Experiments";
 import Failures from "./pages/Failures";
 
 const nav = [
@@ -20,6 +21,7 @@ const nav = [
   { to: "/routing", label: "Routing", icon: RouteIcon },
   { to: "/costs", label: "Costs", icon: DollarSign },
   { to: "/failures", label: "Failures", icon: AlertTriangle },
+  { to: "/experiments", label: "Experiments", icon: GitBranch },
 ];
 
 export default function App() {
@@ -55,6 +57,7 @@ export default function App() {
           <Route path="/routing" element={<Routing />} />
           <Route path="/costs" element={<Costs />} />
           <Route path="/failures" element={<Failures />} />
+          <Route path="/experiments" element={<Experiments />} />
         </Routes>
       </main>
     </div>

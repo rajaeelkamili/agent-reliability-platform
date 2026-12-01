@@ -150,8 +150,7 @@ npm run build
 - The judge evaluator is available but uncalibrated by default; calibrate it against a labelled set
   before trusting its scores.
 - Benchmarks are synchronous; a worker-based runner is not implemented.
-- The SDK is synchronous and covers trace ingestion only; async, framework integrations, and
-  automatic LLM instrumentation are not implemented. (OTel export is available via
-  `AetherSpanExporter`.)
+- The SDK now has sync and async clients, OTel export, and OpenAI/LangChain helpers; async
+  workers, framework auto-instrumentation depth, and console views beyond traces/experiments remain.
 - Tenant isolation is application-level; PostgreSQL RLS is planned.
 - The console is still a shell; the new APIs are not surfaced in the UI.

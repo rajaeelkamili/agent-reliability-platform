@@ -140,14 +140,13 @@ Acceptance: a canary regression triggers rollback; approval is required and reco
 
 Implemented:
 
-- Synchronous Python SDK (`sdk/python`) with nested trace/span context managers and automatic
-  parent references.
+- Synchronous and asynchronous Python SDK (`aether_sdk`, `aether_sdk.async_client`) with nested
+  trace/span contexts and automatic parent references.
 - Buffered batching, `Idempotency-Key` per flush with retry reuse, and `4xx` fail-fast semantics.
-- Recursive secret redaction and field truncation, with prompt content stored by default.
-- OpenTelemetry exporter bridge (`AetherSpanExporter`) posting OTLP/HTTP JSON to
-  `/api/v1/otlp/v1/traces`, with `gen_ai.*`/`llm.*` attribute mapping and optional
-  `opentelemetry-sdk` dependency (`aether-sdk[otel]`).
-- SDK unit tests (`httpx.MockTransport`) and a CI job; a live SDK → API → timeline check passed
+- Recursive secret redaction and field truncation; prompt content stored by default.
+- OpenTelemetry exporter bridge (`AetherSpanExporter`) and OpenAI/LangChain auto-instrumentation
+  helpers.
+- SDK unit tests (`httpx.MockTransport`) and a CI job; live SDK → API → timeline check passed
   locally.
 
 Still open: asyncio client, OpenAI/LangChain auto-instrumentation, a seeded demo scenario,

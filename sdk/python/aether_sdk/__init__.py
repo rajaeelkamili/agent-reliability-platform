@@ -1,8 +1,10 @@
+from aether_sdk.async_client import AsyncAetherClient
 from aether_sdk.client import AetherClient, AetherError, SpanData, TraceData
 
 __all__ = [
     "AetherClient",
     "AetherError",
+    "AsyncAetherClient",
     "AetherSpanExporter",
     "SpanData",
     "TraceData",

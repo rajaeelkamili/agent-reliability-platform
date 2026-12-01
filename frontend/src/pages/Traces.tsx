@@ -16,6 +16,7 @@ export default function Traces() {
   const { data } = useQuery<{ items: Trace[]; total: number }>({ queryKey: ["traces"], queryFn: () => api("/traces?limit=100") });
   const [selected, setSelected] = useState<string | null>(null);
   const { data: detail } = useQuery<any>({ queryKey: ["trace", selected], queryFn: () => api(`/traces/${selected}`), enabled: !!selected });
+  const { data: timeline } = useQuery<any>({ queryKey: ["timeline", selected], queryFn: () => api(`/traces/${selected}/timeline`), enabled: !!selected });
 
   const seed = useMutation({
     mutationFn: async () => {
@@ -66,12 +67,43 @@ export default function Traces() {
         </table>
       </div>
       {selected && detail && (
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between mb-3">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+          <div className="flex items-center justify-between">
             <h3 className="font-semibold">Trace Detail</h3>
             <button onClick={() => setSelected(null)} className="text-sm text-slate-500">Close</button>
           </div>
-          <pre className="text-xs bg-slate-50 p-3 rounded overflow-auto max-h-96">{JSON.stringify(detail, null, 2)}</pre>
+          <div className="text-xs text-slate-600">
+            wall clock: {timeline?.wall_clock_ms?.toFixed(1)} ms · critical path: {timeline?.critical_path_ms?.toFixed(1)} ms
+            {timeline?.warnings?.length ? ` · warnings: ${timeline.warnings.join(", ")}` : ""}
+          </div>
+          {timeline && (
+            <div className="space-y-1">
+              {timeline.spans.map((s: any) => {
+                const start = new Date(s.started_at).getTime();
+                const traceStart = Math.min(...timeline.spans.map((x: any) => new Date(x.started_at).getTime()));
+                const offset = Math.max(0, start - traceStart);
+                const width = Math.max(2, s.latency_ms);
+                const scale = timeline.wall_clock_ms > 0 ? 600 / timeline.wall_clock_ms : 1;
+                return (
+                  <div key={s.id} className="flex items-center gap-2 text-xs" style={{ paddingLeft: `${s.depth * 16}px` }}>
+                    <div className="w-40 truncate" title={s.name}>{s.name}</div>
+                    <div className="relative h-5 flex-1 bg-slate-100 rounded">
+                      <div
+                        className={`absolute top-0 h-5 rounded ${s.on_critical_path ? "bg-brand-600" : s.status === "error" ? "bg-red-500" : "bg-slate-400"}`}
+                        style={{ left: `${offset * scale}px`, width: `${width * scale}px` }}
+                        title={`${s.latency_ms} ms (self ${s.self_ms} ms)`}
+                      />
+                    </div>
+                    <div className="w-24 text-right text-slate-500">{s.latency_ms.toFixed(1)} ms</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <details className="text-xs">
+            <summary className="cursor-pointer text-slate-500">Raw JSON</summary>
+            <pre className="text-xs bg-slate-50 p-3 rounded overflow-auto max-h-96 mt-2">{JSON.stringify(detail, null, 2)}</pre>
+          </details>
         </div>
       )}
     </div>

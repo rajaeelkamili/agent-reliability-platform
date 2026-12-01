@@ -26,7 +26,7 @@ Verified at audit time:
 
 | Area | Status | Notes |
 |---|---|---|
-| Vendor-neutral SDK | Partial | Sync Python SDK with batching/redaction; OTel exporter bridge |
+| Vendor-neutral SDK | Implemented | Sync + async Python SDK, OTel exporter, OpenAI/LangChain helpers |
 | Batch/async ingestion | Partial | Batch endpoint implemented; queue/worker still missing |
 | Idempotent ingestion | Implemented | `Idempotency-Key`, replay, and conflict detection |
 | Trace reconstruction | Partial | Timeline, self-time, critical path, orphan warnings; no UI |
@@ -45,7 +45,7 @@ Verified at audit time:
 | Migrations | Implemented | Initial migration + `alembic check` in CI |
 | Async processing separation | Missing | Provider calls still run inside HTTP handlers |
 | Secrets/prompt redaction | Partial | Log redaction implemented; payload retention policy missing |
-| Tests | Partial | 51 backend + 12 SDK tests; no load, contract, or e2e suites |
+| Tests | Partial | 51 backend + 21 SDK tests; no load, contract, or e2e suites |
 | Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose; no worker or Grafana provisioning |
 | Seeded demo data | Missing | Only model registry seed; no realistic scenario |
 | Documentation set | Partial | Architecture, ADRs, data model, API, threat model, PRD, plan |
