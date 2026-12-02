@@ -20,8 +20,10 @@ import httpx
 from aether_sdk import AetherClient
 
 BASE = os.environ.get("AETHER_BASE_URL", "http://localhost:8000").rstrip("/")
-KEY = os.environ.get("AETHER_API_KEY", "test-admin-key")
-HEADERS = {"X-API-Key": KEY, "Content-Type": "application/json"}
+KEY = os.environ.get("AETHER_API_KEY") or None
+HEADERS = {"Content-Type": "application/json"}
+if KEY:
+    HEADERS["X-API-Key"] = KEY
 
 
 def api(method: str, path: str, body: dict | None = None) -> dict:
@@ -45,18 +47,13 @@ def seed_trace() -> str:
 
 
 def seed_evaluation() -> None:
-    dataset = api("POST", "/evaluations/datasets", {"name": "demo-qa", "description": "seeded"})
+    dataset = api("POST", "/evaluations/datasets", {"name": f"demo-qa-{uuid.uuid4().hex[:6]}", "description": "seeded"})
     dataset_id = dataset["id"]
-    api("POST", f"/evaluations/datasets/{dataset_id}/items", {"input": {"q": "refund window"}, "expected": "30 days"})
-    api("POST", f"/evaluations/datasets/{dataset_id}/items", {"input": {"q": "shipping"}, "expected": "3-5 days"})
-    evaluator = api("POST", "/evaluations/evaluators", {"name": "contains", "kind": "contains"})
-    evaluator_id = evaluator["id"]
-    version = api("POST", f"/evaluations/evaluators/{evaluator_id}/versions", {"version": "v1", "config": {}})
+    api("POST", f"/evaluations/datasets/{dataset_id}/items", {"input": {"q": "refund window"}, "expected": {"answer": "30 days"}})
+    api("POST", f"/evaluations/datasets/{dataset_id}/items", {"input": {"q": "shipping"}, "expected": {"answer": "3-5 days"}})
     run = api("POST", "/evaluations/runs", {
         "dataset_id": dataset_id,
-        "evaluator_id": evaluator_id,
-        "evaluator_version_id": version["id"],
-        "model_id": None,
+        "evaluator": "contains",
         "seed": 42,
         "temperature": 0.0,
     })
@@ -64,16 +61,16 @@ def seed_evaluation() -> None:
 
 
 def seed_benchmark() -> None:
-    dataset = api("POST", "/evaluations/datasets", {"name": "demo-bench", "description": "seeded"})
+    name = f"demo-bench-{uuid.uuid4().hex[:6]}"
+    dataset = api("POST", "/evaluations/datasets", {"name": name, "description": "seeded"})
     dataset_id = dataset["id"]
-    api("POST", f"/evaluations/datasets/{dataset_id}/items", {"input": {"q": "x"}, "expected": "x"})
+    api("POST", f"/evaluations/datasets/{dataset_id}/items", {"input": {"q": "x"}, "expected": {"answer": "x"}})
     models = api("GET", "/models")
-    model_ids = [m["id"] for m in models.get("items", models if isinstance(models, list) else [])][:2]
-    if not model_ids and isinstance(models, dict):
-        model_ids = [m["id"] for m in models.get("items", [])][:2]
+    model_list = models if isinstance(models, list) else models.get("items", [])
+    model_ids = [m["id"] for m in model_list][:2]
     run = api("POST", "/benchmarks/runs", {
         "name": "demo-benchmark",
-        "dataset_id": dataset_id,
+        "dataset": name,
         "config": {"model_ids": model_ids, "evaluator": "exact_match", "seed": 7, "trials": 2},
     })
     api("POST", f"/benchmarks/runs/{run['id']}/execute")
@@ -81,18 +78,18 @@ def seed_benchmark() -> None:
 
 def seed_experiment() -> None:
     models = api("GET", "/models")
-    model_list = models.get("items", models if isinstance(models, list) else [])
+    model_list = models if isinstance(models, list) else models.get("items", [])
     if len(model_list) < 2:
         return
     baseline_id = model_list[0]["id"]
     candidate_id = model_list[1]["id"]
     datasets = api("GET", "/evaluations/datasets")
-    dataset_list = datasets.get("items", datasets if isinstance(datasets, list) else [])
+    dataset_list = datasets if isinstance(datasets, list) else datasets.get("items", [])
     if not dataset_list:
         return
     dataset_id = dataset_list[0]["id"]
     experiment = api("POST", "/experiments", {
-        "name": "demo-experiment",
+        "name": f"demo-experiment-{uuid.uuid4().hex[:6]}",
         "baseline_model_id": baseline_id,
         "candidate_model_id": candidate_id,
         "dataset_id": dataset_id,
@@ -104,8 +101,8 @@ def seed_experiment() -> None:
     api("POST", f"/experiments/{eid}/submit")
     api("POST", f"/experiments/{eid}/approve", {"note": "seeded approval"})
     api("POST", f"/experiments/{eid}/start")
-    api("POST", f"/experiments/{eid}/evaluate")
     api("GET", f"/experiments/{eid}/assignment?subject_id=demo-user")
+    api("POST", f"/experiments/{eid}/evaluate")
 
 
 def seed_governance() -> None:

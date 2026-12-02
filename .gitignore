@@ -16,6 +16,11 @@ dist/
 # Docker
 *.log
 
+# Local run output
+*.out
+*.err
+demo_out.txt
+
 # IDE
 .vscode/
 .idea/
