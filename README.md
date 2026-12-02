@@ -4,11 +4,12 @@ AETHER is an observability, evaluation, reliability and cost-optimization contro
 agents and LLM applications. It is built to explain *why* an execution failed, whether a change
 improved quality, what a run cost, and why a model was selected — with evidence, not decoration.
 
-> **Status:** Phases 1–7 are implemented to varying depth: tenancy/auth, idempotent ingestion,
+> **Status:** Phases 1–8 are implemented to varying depth: tenancy/auth, idempotent ingestion,
 > trace timelines, versioned evaluators, reproducible benchmarking, SLOs, budgets with hard-stop
 > routing, controlled experiments with approval gates and regression rollback, and a Python SDK for
-> trace ingestion. OTLP/HTTP ingestion is available at `/api/v1/otlp/v1/traces` (plus the SDK's
-> `AetherSpanExporter`); the async worker and console views remain. See
+> trace ingestion, OTLP/HTTP ingestion at `/api/v1/otlp/v1/traces` (plus the SDK's
+> `AetherSpanExporter`), and a full React console covering every domain. The async worker,
+> retention, rate limiting, and PostgreSQL RLS remain open. See
 > [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Simulations are labelled; no
 > performance numbers are fabricated.
 
@@ -38,7 +39,10 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 - Python SDK (`sdk/python`) with nested trace/span contexts, buffered batching, idempotent retries,
   and secret redaction.
 - Alembic migrations, readiness checks, structured JSON logs with redaction, Prometheus metrics.
-- React/TypeScript console shell.
+- React/TypeScript console: dashboard, traces with waterfall, models, evaluations, benchmarks,
+  routing, costs, experiments, failures, and a governance view for SLOs and budgets. Every view is
+  driven by the REST API; empty and loading states are explicit.
+- OpenAPI snapshot (`docs/openapi.json`) and response-shape contract tests.
 
 ## Stack
 
@@ -109,7 +113,8 @@ Tests create an isolated `<database>_test` database, run migrations, truncate be
 cover health, traces, tenancy isolation, scopes, routing evidence, cost evidence, failure
 idempotency, batch-ingest idempotency, partial traces, timeline/critical-path reconstruction,
 evaluator reproducibility, benchmark trials/confidence intervals, SLOs, RCA, and budget
-enforcement.
+enforcement. `test_contracts.py` pins the response shapes the console reads and
+`test_contract_openapi.py` fails when `docs/openapi.json` drifts from the live schema.
 They require a running PostgreSQL.
 
 ```bash
@@ -144,13 +149,11 @@ npm run build
 
 ## Known limitations
 
-- Ingestion is synchronous batch; an async worker, payload-size limits, and
-  retention are still open.
-- The timeline API exists; the console waterfall view is not built yet.
+- Ingestion is synchronous batch; an async worker, payload-size enforcement at the edge, rate
+  limiting, and a retention job are still open.
 - The judge evaluator is available but uncalibrated by default; calibrate it against a labelled set
   before trusting its scores.
 - Benchmarks are synchronous; a worker-based runner is not implemented.
-- The SDK now has sync and async clients, OTel export, and OpenAI/LangChain helpers; async
-  workers, framework auto-instrumentation depth, and console views beyond traces/experiments remain.
 - Tenant isolation is application-level; PostgreSQL RLS is planned.
-- The console is still a shell; the new APIs are not surfaced in the UI.
+- Most list endpoints return unbounded arrays; pagination is only implemented for traces, failures,
+  and routing decisions.

@@ -48,7 +48,36 @@ Verified at audit time:
 | Tests | Partial | 51 backend + 21 SDK tests; no load, contract, or e2e suites |
 | Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose; no worker or Grafana provisioning |
 | Seeded demo data | Missing | Only model registry seed; no realistic scenario |
-| Documentation set | Partial | Architecture, ADRs, data model, API, threat model, PRD, plan |
+| Documentation set | Implemented | Architecture, ADRs, data model, API, threat model, PRD, plan, runbooks |
+
+## Current state (after Phase 8 and the console redesign)
+
+This table supersedes the Phase 1 snapshot above.
+
+| Area | Status | Notes |
+|---|---|---|
+| Vendor-neutral SDK | Implemented | Sync + async clients, OTel exporter, OpenAI/LangChain helpers, 17 SDK tests |
+| Batch/async ingestion | Partial | Batch endpoint, idempotency, OTLP/JSON and a byte limit; queue/worker still missing |
+| Trace reconstruction | Implemented | Timeline API with self-time/critical path; console waterfall view |
+| OTLP ingestion | Implemented | OTLP/HTTP JSON at `/api/v1/otlp/v1/traces`; protobuf returns 415 |
+| Evaluation | Partial | exact/contains/token-F1/judge; groundedness/retrieval/safety missing; judge uncalibrated |
+| Evaluator versioning/uncertainty | Implemented | Versions, hashes, per-item results, seeded bootstrap CIs |
+| Reproducible benchmarking | Implemented | Dataset hashes, trials, CIs, p50/p95/p99, simulation flag |
+| Intelligent routing | Partial | Measured quality, evidence, hard budgets; no fallback chain or availability probe |
+| Root-cause analysis | Partial | Trace/tenant hypotheses with evidence; no deployment correlation |
+| Controlled experiments | Partial | Canary, shadow, regression rollback, approval trail; no sequential A/B |
+| Budget governance | Implemented | Budgets, status, alerts, hard-stop routing enforcement |
+| Reliability analytics/SLOs | Partial | SLOs with burn/breach evidence and ranked RCA |
+| Console | Implemented | Ten views covering every domain; real API data only |
+| Domain models/versioned APIs | Implemented | `/api/v1`, OpenAPI snapshot, response-shape contract tests |
+| Tenancy/authz | Partial | Scoped hashed keys and tests; application-level isolation only, no RLS |
+| Migrations | Implemented | Alembic chain + `alembic check` in CI |
+| Async processing separation | Missing | Provider calls still run inside HTTP handlers |
+| Secrets/prompt redaction | Partial | Log redaction and SDK redaction; no server-side payload retention policy |
+| Tests | Partial | 66 backend + 17 SDK; no frontend, e2e, or measured load suite |
+| Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose; no provisioned Grafana dashboards |
+| Seeded demo data | Implemented | Idempotent `examples/seeded_demo.py` with traces, runs, SLOs, budgets |
+| Documentation set | Implemented | Architecture, ADRs, data model, API, threat model, PRD, plan, runbooks |
 
 ## Why migration, not rewrite
 

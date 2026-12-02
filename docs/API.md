@@ -256,4 +256,7 @@ failures to the trace.
 - Breaking changes require a new path version (`/api/v2`).
 - Additive fields are allowed in v1.
 - Deprecations are announced in the OpenAPI description and docs before removal.
-- Contract tests and an OpenAPI snapshot will be added in Phase 2.
+- `docs/openapi.json` is a committed snapshot of the live schema.
+- `backend/tests/test_contract_openapi.py` fails when the live schema drifts from the snapshot.
+  Regenerate it after an intentional change with `cd backend && python scripts/dump_openapi.py`.
+- `backend/tests/test_contracts.py` pins the response keys the console reads.

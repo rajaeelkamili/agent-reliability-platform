@@ -50,11 +50,9 @@ parent; an orphan is flagged; critical path and self time match a fixture trace.
 
 Still open in this phase:
 
-- OTLP/HTTP receiver mapping `gen_ai.*` attributes into spans.
 - Redis Streams producer + worker and asynchronous `202` processing.
-- Payload-size enforcement beyond the batch-count limit; redaction policy; retention job.
+- Payload-size enforcement at the edge beyond the ingest batch limit; retention job.
 - Load test with a measured target (e.g. 500 spans/s sustained) and a published result.
-- Console waterfall view.
 
 ## Phase 3 — Evaluation engine (core complete)
 
@@ -149,7 +147,35 @@ Implemented:
 - SDK unit tests (`httpx.MockTransport`) and a CI job; live SDK → API → timeline check passed
   locally.
 
-Still open: asyncio client, OpenAI/LangChain auto-instrumentation, a seeded demo scenario,
-load/security/DR tests, and tested operational runbooks.
+Still open: deeper framework auto-instrumentation, load/security/DR tests, and tested operational
+runbooks.
 
 Acceptance: SDK produces an end-to-end trace — met locally; demo and runbooks remain.
+
+## Phase 9 - Console and API contracts (complete)
+
+Implemented:
+
+- Shared design system (`components/ui.tsx`, `lib/format.ts`) with tokens, typography, and
+  primitives used by every page.
+- Console views for dashboard, traces (waterfall), models, evaluations, benchmarks, routing,
+  costs, experiments, failures, and governance (SLOs and budgets).
+- Route-level code splitting so the initial bundle stays small.
+- Committed OpenAPI snapshot (`docs/openapi.json`) and a test that fails on schema drift.
+- Response-shape contract tests pinning the keys the console reads.
+
+Acceptance (verified): `npm run build` passes, the console renders every route with no browser
+console errors, `ruff check app tests` passes, `pytest` passes, and `alembic check` is clean.
+
+## Phase 10 - Hardening (open)
+
+Ordered by impact:
+
+1. Pagination on every list endpoint (envelope with `items`, `total`, `limit`, `offset`).
+2. Edge protections: per-tenant rate limiting and request-body size enforcement.
+3. Redis-backed worker for ingestion, evaluation, and benchmarking; retention job.
+4. PostgreSQL row-level security policies behind the application-level tenant filters.
+5. Console authentication and API-key management (create, rotate, revoke).
+6. Frontend unit tests and Playwright end-to-end coverage of the main flows.
+7. Measured load test with a published target and a provisioned Grafana dashboard.
+8. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
