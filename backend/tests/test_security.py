@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import uuid
 
-import sqlalchemy
 from sqlalchemy import select
 
 from app.core.keys import generate_api_key
@@ -42,8 +41,21 @@ async def _mint_read_only_key() -> str:
     raw, prefix, digest = generate_api_key()
     async with SessionLocal() as session:
         tenant = (await session.execute(select(Tenant))).scalars().first()
-        project = (await session.execute(select(Project).where(Project.tenant_id == tenant.id))).scalars().first()
-        session.add(ApiKey(tenant_id=tenant.id, project_id=project.id, name="ro", key_prefix=prefix, key_hash=digest, scopes=["read"]))
+        project = (
+            (await session.execute(select(Project).where(Project.tenant_id == tenant.id)))
+            .scalars()
+            .first()
+        )
+        session.add(
+            ApiKey(
+                tenant_id=tenant.id,
+                project_id=project.id,
+                name="ro",
+                key_prefix=prefix,
+                key_hash=digest,
+                scopes=["read"],
+            )
+        )
         await session.commit()
     return raw
 
@@ -64,8 +76,19 @@ async def _mint_and_revoke_key() -> str:
     raw, prefix, digest = generate_api_key()
     async with SessionLocal() as session:
         tenant = (await session.execute(select(Tenant))).scalars().first()
-        project = (await session.execute(select(Project).where(Project.tenant_id == tenant.id))).scalars().first()
-        key = ApiKey(tenant_id=tenant.id, project_id=project.id, name="revoked", key_prefix=prefix, key_hash=digest, scopes=["read"])
+        project = (
+            (await session.execute(select(Project).where(Project.tenant_id == tenant.id)))
+            .scalars()
+            .first()
+        )
+        key = ApiKey(
+            tenant_id=tenant.id,
+            project_id=project.id,
+            name="revoked",
+            key_prefix=prefix,
+            key_hash=digest,
+            scopes=["read"],
+        )
         session.add(key)
         await session.flush()
         key.revoked_at = datetime.now(UTC)
@@ -81,7 +104,9 @@ def test_revoked_key_is_rejected(client):
 
 def test_idempotency_conflict_returns_409(client):
     payload = {"traces": [{"agent_name": "agent", "spans": []}]}
-    first = client.post("/api/v1/ingest/traces", json=payload, headers={"Idempotency-Key": "idem-sec"})
+    first = client.post(
+        "/api/v1/ingest/traces", json=payload, headers={"Idempotency-Key": "idem-sec"}
+    )
     assert first.status_code == 202
     second = client.post(
         "/api/v1/ingest/traces",

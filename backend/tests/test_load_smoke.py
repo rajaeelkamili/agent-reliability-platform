@@ -15,7 +15,14 @@ async def test_concurrent_ingest_smoke():
         async def one(i: int):
             return await client.post(
                 "/api/v1/ingest/traces",
-                json={"traces": [{"agent_name": f"load-agent-{i % 5}", "spans": [{"name": "s", "kind": "chain"}]}]},
+                json={
+                    "traces": [
+                        {
+                            "agent_name": f"load-agent-{i % 5}",
+                            "spans": [{"name": "s", "kind": "chain"}],
+                        }
+                    ]
+                },
                 headers={"Idempotency-Key": f"load-{i}"},
             )
 
