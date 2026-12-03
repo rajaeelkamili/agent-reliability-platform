@@ -41,6 +41,8 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      ASYNC_EXECUTION: ${ASYNC_EXECUTION:-false}
+      RETENTION_ENABLED: ${RETENTION_ENABLED:-false}
     ports:
       - "8000:8000"
     depends_on:
@@ -60,6 +62,29 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.workers.worker"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-arp}:${POSTGRES_PASSWORD:-arp}@postgres:5432/${POSTGRES_DB:-arp}
+      REDIS_URL: redis://redis:6379/0
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-false}
+      BOOTSTRAP_API_KEY: ${BOOTSTRAP_API_KEY:-dev-admin-key-change-me}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      ASYNC_EXECUTION: ${ASYNC_EXECUTION:-false}
+      WORKER_STREAM: ${WORKER_STREAM:-aether:jobs}
+      WORKER_GROUP: ${WORKER_GROUP:-aether-workers}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:

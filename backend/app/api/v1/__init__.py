@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.v1.admin import router as admin_router
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.benchmarks import router as benchmarks_router
 from app.api.v1.costs import router as costs_router
@@ -28,3 +29,4 @@ api_router.include_router(experiments_router)
 api_router.include_router(failures_router)
 api_router.include_router(analytics_router)
 api_router.include_router(governance_router)
+api_router.include_router(admin_router)

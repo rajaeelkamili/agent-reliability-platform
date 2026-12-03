@@ -164,7 +164,7 @@ than failing the whole batch. The Python SDK ships `AetherSpanExporter` for the
 | POST | `/evaluations/evaluators/{id}/versions` | admin | Register an evaluator version |
 | GET | `/evaluations/evaluators/{id}/versions` | read | List evaluator versions |
 | POST | `/evaluations/runs` | admin | Create a run |
-| POST | `/evaluations/runs/{id}/execute` | admin | Execute (synchronous) |
+| POST | `/evaluations/runs/{id}/execute` | admin | Execute; `202 queued` when `ASYNC_EXECUTION=true` |
 | GET | `/evaluations/runs` | read | List runs |
 | GET | `/evaluations/runs/{id}` | read | Get a run |
 | GET | `/evaluations/runs/{id}/results` | read | Per-item results |
@@ -205,7 +205,7 @@ the decision in `evidence`; otherwise status is `completed` with outcome `promot
 | Method | Path | Scope | Description |
 |---|---|---|---|
 | POST | `/benchmarks/runs` | admin | Create a run |
-| POST | `/benchmarks/runs/{id}/execute` | admin | Execute (synchronous) |
+| POST | `/benchmarks/runs/{id}/execute` | admin | Execute; `202 queued` when `ASYNC_EXECUTION=true` |
 | GET | `/benchmarks/runs` | read | List runs |
 | GET | `/benchmarks/runs/{id}/results` | read | Results |
 
@@ -254,6 +254,16 @@ counts. Budget status reports spend, remaining budget, utilization, and `ok`/`wa
 |---|---|---|---|
 | GET | `/failures` | read | List failures (`type`, `limit`, `offset`) |
 | POST | `/failures/detect-all` | admin | Detect failures for the tenant |
+
+### Administration
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| POST | `/admin/retention/run` | admin | Apply retention to the caller's tenant; `{ "dry_run": true }` counts only |
+
+With `ASYNC_EXECUTION=true`, run execution returns `202` and `status="queued"`, and a
+`python -m app.workers.worker` process consumes the job. The default remains synchronous so the
+v1 contract is unchanged.
 
 ### Analytics
 

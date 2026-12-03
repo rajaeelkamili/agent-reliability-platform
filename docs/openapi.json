@@ -2607,6 +2607,44 @@
         "title": "RCAReport",
         "type": "object"
       },
+      "RetentionRunRequest": {
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          }
+        },
+        "title": "RetentionRunRequest",
+        "type": "object"
+      },
+      "RetentionRunResponse": {
+        "properties": {
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "policy": {
+            "additionalProperties": true,
+            "title": "Policy",
+            "type": "object"
+          },
+          "purged": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Purged",
+            "type": "object"
+          }
+        },
+        "required": [
+          "dry_run",
+          "policy",
+          "purged"
+        ],
+        "title": "RetentionRunResponse",
+        "type": "object"
+      },
       "RoutingDecisionRead": {
         "properties": {
           "chosen_model_id": {
@@ -3886,6 +3924,55 @@
           }
         },
         "summary": "Root"
+      }
+    },
+    "/api/v1/admin/retention/run": {
+      "post": {
+        "description": "Apply the configured retention windows to the caller's tenant.\n\nThe scheduled job (`python -m app.jobs.retention`) is gated by\n`RETENTION_ENABLED`; this endpoint is an explicit admin action and always runs.",
+        "operationId": "run_retention_api_v1_admin_retention_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RetentionRunRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Retention",
+        "tags": [
+          "admin"
+        ]
       }
     },
     "/api/v1/analytics/rca": {

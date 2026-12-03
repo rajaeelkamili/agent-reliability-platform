@@ -51,6 +51,25 @@ class Settings(BaseSettings):
     rate_limit_requests: int = 300
     rate_limit_window_seconds: int = 60
 
+    # Retention. Operated by the scheduled job (`python -m app.jobs.retention`) and the
+    # admin endpoint. A non-positive window keeps that table forever.
+    retention_enabled: bool = False
+    retention_trace_days: int = 30
+    retention_failure_days: int = 90
+    retention_eval_run_days: int = 180
+    retention_benchmark_run_days: int = 180
+    retention_routing_decision_days: int = 90
+    retention_ingest_batch_days: int = 7
+    retention_cost_recommendation_days: int = 180
+
+    # Worker. Synchronous execution keeps the v1 contract; enable to queue runs.
+    async_execution: bool = False
+    worker_stream: str = "aether:jobs"
+    worker_group: str = "aether-workers"
+    worker_consumer: str = "worker-1"
+    worker_block_ms: int = 5000
+    worker_batch_size: int = 10
+
     cors_origins: str = "*"
 
 

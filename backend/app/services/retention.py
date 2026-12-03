@@ -1,0 +1,161 @@
+"""Retention policies for high-volume, time-series data.
+
+Registry and governance records (models, datasets, evaluators, SLOs, budgets) are kept.
+Only operational history is purged: traces and their cascading spans/failures, run
+results, routing decisions, idempotency records and resolved cost recommendations.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.entities import (
+    BenchmarkRun,
+    CostRecommendation,
+    EvalRun,
+    Failure,
+    IngestBatch,
+    RoutingDecision,
+)
+from app.models.trace import AgentTrace
+
+
+@dataclass(frozen=True)
+class RetentionPolicy:
+    trace_days: int | None = None
+    failure_days: int | None = None
+    eval_run_days: int | None = None
+    benchmark_run_days: int | None = None
+    routing_decision_days: int | None = None
+    ingest_batch_days: int | None = None
+    cost_recommendation_days: int | None = None
+
+    @property
+    def enabled(self) -> bool:
+        return any(value is not None for value in asdict(self).values())
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def policy_from_settings(settings: Any) -> RetentionPolicy:
+    """Build a policy from settings; a non-positive value means "keep forever"."""
+
+    def _days(value: int) -> int | None:
+        return value if value and value > 0 else None
+
+    return RetentionPolicy(
+        trace_days=_days(settings.retention_trace_days),
+        failure_days=_days(settings.retention_failure_days),
+        eval_run_days=_days(settings.retention_eval_run_days),
+        benchmark_run_days=_days(settings.retention_benchmark_run_days),
+        routing_decision_days=_days(settings.retention_routing_decision_days),
+        ingest_batch_days=_days(settings.retention_ingest_batch_days),
+        cost_recommendation_days=_days(settings.retention_cost_recommendation_days),
+    )
+
+
+async def _purge(
+    db: AsyncSession,
+    model: Any,
+    column: Any,
+    tenant_id: uuid.UUID,
+    cutoff: datetime,
+    *criteria: Any,
+) -> int:
+    stmt = (
+        delete(model)
+        .where(model.tenant_id == tenant_id, column < cutoff, *criteria)
+        .execution_options(synchronize_session=False)
+    )
+    result = await db.execute(stmt)
+    return int(result.rowcount or 0)
+
+
+async def _count(
+    db: AsyncSession,
+    model: Any,
+    column: Any,
+    tenant_id: uuid.UUID,
+    cutoff: datetime,
+    *criteria: Any,
+) -> int:
+    stmt = select(func.count()).select_from(model).where(
+        model.tenant_id == tenant_id, column < cutoff, *criteria
+    )
+    return int(await db.scalar(stmt) or 0)
+
+
+async def purge_tenant(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    policy: RetentionPolicy,
+    *,
+    now: datetime | None = None,
+    dry_run: bool = False,
+) -> dict[str, int]:
+    """Delete operational rows older than the policy window for one tenant.
+
+    Returns a per-table count of rows that were (or would be) deleted. The caller
+    owns the transaction; this function commits on success.
+    """
+    now = now or datetime.now(UTC)
+    counts: dict[str, int] = {}
+    run = _count if dry_run else _purge
+    recommendations = (CostRecommendation.status != "open",)
+
+    plan = (
+        ("failures", Failure, Failure.detected_at, policy.failure_days, ()),
+        ("traces", AgentTrace, AgentTrace.started_at, policy.trace_days, ()),
+        ("eval_runs", EvalRun, EvalRun.created_at, policy.eval_run_days, ()),
+        ("benchmark_runs", BenchmarkRun, BenchmarkRun.created_at, policy.benchmark_run_days, ()),
+        (
+            "routing_decisions",
+            RoutingDecision,
+            RoutingDecision.created_at,
+            policy.routing_decision_days,
+            (),
+        ),
+        ("ingest_batches", IngestBatch, IngestBatch.created_at, policy.ingest_batch_days, ()),
+        (
+            "cost_recommendations",
+            CostRecommendation,
+            CostRecommendation.created_at,
+            policy.cost_recommendation_days,
+            recommendations,
+        ),
+    )
+
+    for label, model, column, days, criteria in plan:
+        if days is None:
+            counts[label] = 0
+            continue
+        cutoff = now - timedelta(days=days)
+        counts[label] = await run(db, model, column, tenant_id, cutoff, *criteria)
+
+    if dry_run:
+        await db.rollback()
+    else:
+        await db.commit()
+    return counts
+
+
+async def purge_all_tenants(
+    db: AsyncSession, policy: RetentionPolicy, *, now: datetime | None = None, dry_run: bool = False
+) -> dict[str, dict[str, int]]:
+    """Run retention for every tenant. Used by the scheduled job."""
+    from app.models.tenancy import Tenant
+
+    tenant_ids = list((await db.execute(select(Tenant.id))).scalars().all())
+    results: dict[str, dict[str, int]] = {}
+    for tenant_id in tenant_ids:
+        results[str(tenant_id)] = await purge_tenant(
+            db, tenant_id, policy, now=now, dry_run=dry_run
+        )
+    return results

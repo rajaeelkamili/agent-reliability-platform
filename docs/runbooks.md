@@ -22,10 +22,31 @@
 - For a bad deploy: roll back the container image; the DB schema is forward-only
   (use `alembic downgrade` only in emergencies, with a backup).
 
+## Worker operations
+
+- Start: `python -m app.workers.worker` (Compose service `worker`).
+- Inspect the stream: `redis-cli XINFO STREAM aether:jobs` and
+  `redis-cli XPENDING aether:jobs aether-workers`.
+- A failed job is left pending (not acknowledged) so it can be inspected or reclaimed. There is no
+  automatic retry/dead-letter yet; re-run the API execution or reclaim the entry manually.
+- The worker reuses the API services, so a stuck `status=running` row means the process died mid-run;
+  re-execute the run after confirming it is not still processing.
+
+## Retention operations
+
+- Preview: `python -m app.jobs.retention --dry-run` or `POST /api/v1/admin/retention/run`
+  with `{ "dry_run": true }`.
+- Apply: set `RETENTION_ENABLED=true` and run the job on a schedule (daily recommended).
+- Windows are global (`RETENTION_TRACE_DAYS`, `RETENTION_EVAL_RUN_DAYS`, ...); a value `<= 0`
+  keeps that table forever. Registry and governance rows (models, datasets, evaluators, SLOs,
+  budgets) are never purged.
+- Deleting a trace cascades its spans and failures.
+
 ## Scaling notes
 
-- Ingestion is synchronous batch; for high throughput add a worker queue (Redis/Postgres)
-  in front of `ingest_batch` and keep the idempotency key per batch.
+- Ingestion is synchronous batch; evaluation and benchmark runs can be queued with
+  `ASYNC_EXECUTION=true`. Queueing ingestion itself is still open.
+- Run multiple worker replicas with distinct `WORKER_CONSUMER` names sharing the same group.
 - The SDK buffers traces and flushes at `batch_size`; tune per workload.
 - PostgreSQL partitioning is deferred (see ADR 0001); revisit at > 100M spans.
 

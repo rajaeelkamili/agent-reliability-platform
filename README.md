@@ -8,8 +8,9 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 > trace timelines, versioned evaluators, reproducible benchmarking, SLOs, budgets with hard-stop
 > routing, controlled experiments with approval gates and regression rollback, and a Python SDK for
 > trace ingestion, OTLP/HTTP ingestion at `/api/v1/otlp/v1/traces` (plus the SDK's
-> `AetherSpanExporter`), and a full React console covering every domain. The async worker,
-> retention, and PostgreSQL RLS remain open. See
+> `AetherSpanExporter`), a Redis-backed worker for evaluation and benchmark runs, a configurable
+> retention job, and a full React console covering every domain. Synchronous execution remains the
+> default; PostgreSQL RLS remains open. See
 > [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Simulations are labelled; no
 > performance numbers are fabricated.
 
@@ -102,6 +103,9 @@ See `backend/.env.example`. Important settings:
 | `MAX_PAYLOAD_BYTES` | Request-body ceiling (413 above it) |
 | `RATE_LIMIT_REQUESTS` | Per-caller requests per window |
 | `RATE_LIMIT_WINDOW_SECONDS` | Rate-limit window length |
+| `ASYNC_EXECUTION` | Queue evaluation/benchmark runs instead of running in the request |
+| `RETENTION_ENABLED` | Gate the scheduled retention job |
+| `RETENTION_*_DAYS` | Per-table retention windows (non-positive keeps forever) |
 
 ## Tests
 
@@ -115,8 +119,9 @@ alembic check
 Tests create an isolated `<database>_test` database, run migrations, truncate between tests, and
 cover health, traces, tenancy isolation, scopes, routing evidence, cost evidence, failure
 idempotency, batch-ingest idempotency, partial traces, timeline/critical-path reconstruction,
-evaluator reproducibility, benchmark trials/confidence intervals, SLOs, RCA, and budget
-enforcement. `test_contracts.py` pins the response shapes the console reads and
+evaluator reproducibility, benchmark trials/confidence intervals, SLOs, RCA, budget
+enforcement, retention, worker dispatch, edge protections and pagination.
+`test_contracts.py` pins the response shapes the console reads and
 `test_contract_openapi.py` fails when `docs/openapi.json` drifts from the live schema.
 They require a running PostgreSQL.
 
@@ -152,11 +157,12 @@ npm run build
 
 ## Known limitations
 
-- Ingestion is synchronous batch; an async worker and a retention job are still open. Request-body
-  size limits and per-caller rate limiting are enforced at the edge, in-process.
+- Ingestion is synchronous batch. Evaluation and benchmark runs can be queued to the worker with
+  `ASYNC_EXECUTION=true`; ingestion itself is not queued yet.
+- Retention is configured globally (`RETENTION_*`) and applied per tenant by the scheduled job or
+  the admin endpoint; per-tenant overrides and legal holds are not implemented.
 - The judge evaluator is available but uncalibrated by default; calibrate it against a labelled set
   before trusting its scores.
-- Benchmarks are synchronous; a worker-based runner is not implemented.
 - Tenant isolation is application-level; PostgreSQL RLS is planned.
 - All list endpoints are paginated (`limit`/`offset`, `{items,total,limit,offset}`); the console
   currently renders the first page of each list.

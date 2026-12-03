@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
+from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.auth import Principal, require_admin, require_read
 from app.core.pagination import PageParams, fetch_page, page_params
 from app.db.session import get_db
@@ -14,6 +16,8 @@ from app.schemas.models import BenchmarkResultRead, BenchmarkRunCreate, Benchmar
 from app.schemas.pagination import Page
 from app.services import benchmarking as svc
 from app.services import models as model_svc
+from app.workers import dispatch
+from app.workers.queue import JOB_BENCHMARK
 
 router = APIRouter(prefix="/benchmarks", tags=["benchmarks"])
 
@@ -36,9 +40,23 @@ async def create_run(
 @router.post("/runs/{run_id}/execute", response_model=BenchmarkRunRead)
 async def execute_run(
     run_id: uuid.UUID,
+    response: Response,
     principal: Principal = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    if settings.async_execution:
+        run = await db.get(BenchmarkRun, run_id)
+        if run is None or run.tenant_id != principal.tenant_id:
+            raise HTTPException(404, "run not found")
+        try:
+            await dispatch.enqueue_run(JOB_BENCHMARK, principal.tenant_id, run_id)
+        except RedisError as exc:
+            raise HTTPException(503, "job queue unavailable") from exc
+        run.status = "queued"
+        await db.commit()
+        await db.refresh(run)
+        response.status_code = 202
+        return run
     try:
         return await svc.run_benchmark(db, principal.tenant_id, run_id)
     except ValueError as exc:

@@ -48,11 +48,13 @@ Implemented:
 Verified by tests: duplicate delivery creates no duplicate rows; a child span can arrive before its
 parent; an orphan is flagged; critical path and self time match a fixture trace.
 
+Edge protections, retention and an async run worker were added in Phase 10 (10.2 and 10.3).
+Ingestion itself is still synchronous.
+
 Still open in this phase:
 
-- Redis Streams producer + worker and asynchronous `202` processing.
-- Payload-size enforcement at the edge beyond the ingest batch limit; retention job.
-- Load test with a measured target (e.g. 500 spans/s sustained) and a published result.
+- Queue the ingestion batch endpoint and add a measured load target (e.g. 500 spans/s sustained)
+  with a published result.
 
 ## Phase 3 — Evaluation engine (core complete)
 
@@ -67,7 +69,7 @@ Implemented:
 - Explicit errors for missing expected answers and provider failures; coverage is reported.
 
 Still open: judge calibration workflow/report, groundedness/retrieval/safety/format evaluators,
-human feedback ingestion, and an async evaluator worker.
+and human feedback ingestion. The async evaluator worker landed in Phase 10.3.
 
 ## Phase 4 — Reproducible benchmarking (core complete)
 
@@ -80,8 +82,8 @@ Implemented:
 - Reruns are deterministic under the mock provider and fail if the dataset changed.
 - Results expose `score_mean`, confidence bounds, p99, trials, errors, and simulation.
 
-Still open: report export, a provider error taxonomy, a worker-based runner, and a published
-real-provider benchmark.
+Still open: report export, a provider error taxonomy, and a published real-provider benchmark.
+The worker-based runner landed in Phase 10.3.
 
 ## Phase 5 — Reliability analytics, SLOs, RCA (core complete)
 
@@ -187,11 +189,29 @@ windows, and validation errors.
 - Both are pure ASGI in `app/core/protection.py` and covered by `tests/test_protection.py`.
 - The rate-limit counter is in-process; a shared store is required for multi-replica deployments.
 
+### 10.3 Worker and retention (complete)
+
+- `app/workers/queue.py` implements a Redis Streams producer/consumer with a consumer group.
+  Jobs carry IDs only; PostgreSQL stays the source of truth.
+- `app/workers/runner.py` reuses `evaluation.run_eval` and `benchmarking.run_benchmark`, so
+  synchronous and queued executions share one code path.
+- `/evaluations/runs/{id}/execute` and `/benchmarks/runs/{id}/execute` return `202` with
+  `status=queued` when `ASYNC_EXECUTION=true`; the default remains synchronous.
+- `python -m app.workers.worker` runs the consumer; Compose gains a `worker` service.
+- `app/services/retention.py` purges traces (cascading spans/failures), eval/benchmark runs,
+  routing decisions, idempotency batches and resolved cost recommendations per tenant.
+- `python -m app.jobs.retention [--dry-run] [--tenant ID]` runs the scheduled job, gated by
+  `RETENTION_ENABLED`; `POST /api/v1/admin/retention/run` is the explicit admin trigger.
+- Verified end-to-end with Redis: execute returned `202 queued`, the worker consumed the job,
+  and the run finished `completed` with metrics. Covered by `tests/test_worker.py` and
+  `tests/test_retention.py`.
+
 ### Remaining
 
-1. Redis-backed worker for ingestion, evaluation, and benchmarking; retention job.
+1. Queue ingestion as well, and add worker retries/dead-letter handling plus metrics.
 2. PostgreSQL row-level security policies behind the application-level tenant filters.
 3. Console authentication and API-key management (create, rotate, revoke).
 4. Frontend unit tests and Playwright end-to-end coverage of the main flows.
 5. Measured load test with a published target and a provisioned Grafana dashboard.
 6. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
+7. Per-tenant retention overrides and legal holds.

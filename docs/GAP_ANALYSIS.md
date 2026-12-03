@@ -57,7 +57,7 @@ This table supersedes the Phase 1 snapshot above.
 | Area | Status | Notes |
 |---|---|---|
 | Vendor-neutral SDK | Implemented | Sync + async clients, OTel exporter, OpenAI/LangChain helpers, 17 SDK tests |
-| Batch/async ingestion | Partial | Batch endpoint, idempotency, OTLP/JSON, byte limit and edge rate limiting; queue/worker still missing |
+| Batch/async ingestion | Partial | Batch endpoint, idempotency, OTLP/JSON, edge limits; eval/benchmark worker exists, ingestion queue does not |
 | Trace reconstruction | Implemented | Timeline API with self-time/critical path; console waterfall view |
 | OTLP ingestion | Implemented | OTLP/HTTP JSON at `/api/v1/otlp/v1/traces`; protobuf returns 415 |
 | Evaluation | Partial | exact/contains/token-F1/judge; groundedness/retrieval/safety missing; judge uncalibrated |
@@ -72,10 +72,10 @@ This table supersedes the Phase 1 snapshot above.
 | Domain models/versioned APIs | Implemented | `/api/v1`, OpenAPI snapshot, response-shape contract tests |
 | Tenancy/authz | Partial | Scoped hashed keys and tests; application-level isolation only, no RLS |
 | Migrations | Implemented | Alembic chain + `alembic check` in CI |
-| Async processing separation | Missing | Provider calls still run inside HTTP handlers |
-| Secrets/prompt redaction | Partial | Log redaction and SDK redaction; request-body ceiling enforced; retention policy missing |
-| Tests | Partial | 72 backend + 17 SDK; no frontend, e2e, or measured load suite |
-| Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose; no provisioned Grafana dashboards |
+| Async processing separation | Partial | Redis Streams worker for eval/benchmark runs; synchronous by default, ingestion not queued |
+| Secrets/prompt redaction | Partial | Log/SDK redaction, request-body ceiling and scheduled retention; field-level redaction missing |
+| Tests | Partial | 79 backend + 17 SDK; no frontend, e2e, or measured load suite |
+| Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose with worker; no provisioned Grafana dashboards |
 | Seeded demo data | Implemented | Idempotent `examples/seeded_demo.py` with traces, runs, SLOs, budgets |
 | Documentation set | Implemented | Architecture, ADRs, data model, API, threat model, PRD, plan, runbooks |
 
