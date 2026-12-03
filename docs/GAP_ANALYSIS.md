@@ -70,11 +70,11 @@ This table supersedes the Phase 1 snapshot above.
 | Reliability analytics/SLOs | Partial | SLOs with burn/breach evidence and ranked RCA |
 | Console | Implemented | Eleven views including sign-in and API-key management; real API data only |
 | Domain models/versioned APIs | Implemented | `/api/v1`, OpenAPI snapshot, response-shape contract tests |
-| Tenancy/authz | Partial | DB-backed scoped keys, create/rotate/revoke, console sign-in; application-level isolation only, no RLS |
+| Tenancy/authz | Implemented | DB-backed scoped keys, key lifecycle, console sign-in, application filters + PostgreSQL RLS with a non-owner runtime role |
 | Migrations | Implemented | Alembic chain + `alembic check` in CI |
 | Async processing separation | Partial | Redis Streams worker for eval/benchmark runs; synchronous by default, ingestion not queued |
 | Secrets/prompt redaction | Partial | Log/SDK redaction, request-body ceiling and scheduled retention; field-level redaction missing |
-| Tests | Partial | 87 backend + 17 SDK; no frontend, e2e, or measured load suite |
+| Tests | Partial | 89 backend + 17 SDK; no frontend, e2e, or measured load suite |
 | Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose with worker; no provisioned Grafana dashboards |
 | Seeded demo data | Implemented | Idempotent `examples/seeded_demo.py` with traces, runs, SLOs, budgets |
 | Documentation set | Implemented | Architecture, ADRs, data model, API, threat model, PRD, plan, runbooks |
@@ -87,10 +87,11 @@ additive: new tables, workers, evaluators, and console views.
 
 ## Risks carried into Phase 2
 
-1. Provider calls, evaluation, benchmarking, and batch ingestion are synchronous; a slow provider
-   can exhaust request workers.
-2. Trace/span payloads are unbounded JSONB; large prompts can bloat the database.
-3. Tenant isolation is application-level; a missed `WHERE tenant_id` is a cross-tenant bug. RLS is
-   planned.
+1. Batch ingestion is synchronous; evaluation and benchmarks can be queued, but a slow provider can
+   still exhaust request workers on the ingestion path.
+2. Trace/span payloads are capped per request but remain unbounded JSONB rows once stored; retention
+   limits their lifetime.
+3. RLS depends on the runtime connecting as a non-owner role; an owner/superuser `DATABASE_APP_URL`
+   bypasses it and leaves only application filters.
 4. The dev bootstrap key is a known secret if the compose defaults are deployed unchanged.
-5. No rate limiting or payload-size enforcement at the edge yet.
+5. Rate limiting is in-process per replica; a shared store is needed for a multi-replica deployment.

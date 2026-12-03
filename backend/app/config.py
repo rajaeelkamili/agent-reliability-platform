@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
 
     database_url: str = "postgresql+asyncpg://arp:arp@localhost:5432/arp"
+    # Optional non-owner runtime role. When set, the API and worker use it so RLS
+    # applies; migrations keep using DATABASE_URL (owner).
+    database_app_url: str | None = None
     redis_url: str = "redis://localhost:6379/0"
 
     # LLM providers (OpenAI-compatible). Empty key => deterministic mock provider.

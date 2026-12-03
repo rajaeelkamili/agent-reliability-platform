@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.keys import hash_api_key, key_prefix
+from app.db.session import set_tenant_context
 from app.models.tenancy import ApiKey, Project, Tenant
 from app.services import models as model_svc
 
@@ -53,6 +54,8 @@ async def ensure_bootstrap(db: AsyncSession) -> tuple[Tenant, Project]:
     await db.refresh(tenant)
     await db.refresh(project)
 
+    # Seeding writes tenant-scoped rows, which RLS constrains for the runtime role.
+    await set_tenant_context(db, tenant.id)
     await model_svc.seed_models(db, tenant.id)
 
     if settings.bootstrap_api_key:

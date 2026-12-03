@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.session import set_tenant_context
 from app.models.entities import (
     BenchmarkRun,
     CostRecommendation,
@@ -107,6 +108,7 @@ async def purge_tenant(
     """
     now = now or datetime.now(UTC)
     counts: dict[str, int] = {}
+    await set_tenant_context(db, tenant_id)
     run = _count if dry_run else _purge
     recommendations = (CostRecommendation.status != "open",)
 

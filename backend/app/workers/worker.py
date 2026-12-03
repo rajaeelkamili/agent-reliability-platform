@@ -16,7 +16,7 @@ import logging
 
 from app.config import settings
 from app.core.logging import configure_logging
-from app.db.session import SessionLocal
+from app.db.session import SessionLocal, set_tenant_context
 from app.workers.queue import Job, JobQueue
 from app.workers.runner import process_job
 
@@ -27,6 +27,7 @@ logger = logging.getLogger("aether.worker")
 async def process_fields(fields: dict[str, str]) -> None:
     job = Job.from_fields(fields)
     async with SessionLocal() as db:
+        await set_tenant_context(db, job.tenant_id)
         await process_job(db, job.kind, job.tenant_id, job.run_id)
     logger.info("job complete", extra={"job_id": str(job.job_id), "kind": job.kind})
 

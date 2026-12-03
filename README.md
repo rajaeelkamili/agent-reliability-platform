@@ -9,8 +9,8 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 > routing, controlled experiments with approval gates and regression rollback, and a Python SDK for
 > trace ingestion, OTLP/HTTP ingestion at `/api/v1/otlp/v1/traces` (plus the SDK's
 > `AetherSpanExporter`), a Redis-backed worker for evaluation and benchmark runs, a configurable
-> retention job, and a full React console covering every domain. Synchronous execution remains the
-> default; PostgreSQL RLS remains open. See
+> retention job, PostgreSQL row-level security with a non-owner runtime role, and a full React
+> console covering every domain. Synchronous execution remains the default. See
 > [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Simulations are labelled; no
 > performance numbers are fabricated.
 
@@ -95,7 +95,8 @@ See `backend/.env.example`. Important settings:
 
 | Setting | Purpose |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_URL` | PostgreSQL connection string (owner; used for migrations) |
+| `DATABASE_APP_URL` | Optional non-owner runtime role; set it to enforce RLS |
 | `AUTH_REQUIRED` | Enforce API keys (true in shared environments) |
 | `BOOTSTRAP_API_KEY` | Raw key created for the bootstrap tenant; never logged |
 | `OPENAI_API_KEY` | Empty => deterministic mock provider |
@@ -164,6 +165,8 @@ npm run build
   the admin endpoint; per-tenant overrides and legal holds are not implemented.
 - The judge evaluator is available but uncalibrated by default; calibrate it against a labelled set
   before trusting its scores.
-- Tenant isolation is application-level; PostgreSQL RLS is planned.
+- Tenant isolation is enforced in application filters and by PostgreSQL RLS on every tenant table.
+  RLS only takes effect when `DATABASE_APP_URL` connects as a non-owner role; Compose provisions
+  `aether_app`, while local runs that only set `DATABASE_URL` connect as the owner and bypass it.
 - All list endpoints are paginated (`limit`/`offset`, `{items,total,limit,offset}`); the console
   currently renders the first page of each list.

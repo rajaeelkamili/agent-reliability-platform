@@ -58,8 +58,8 @@
 
 - RPO: last successful `pg_dump` (schedule hourly).
 - RTO: restore + `alembic upgrade head` + smoke test `/health/ready`.
-- Tenant isolation is application-level today; PostgreSQL RLS is planned as
-  defense-in-depth (see threat model).
+- Tenant isolation uses application filters plus PostgreSQL RLS. RLS is enforced only when
+  `DATABASE_APP_URL` is a non-owner role; Compose provisions `aether_app` for this.
 
 ## Security checklist
 

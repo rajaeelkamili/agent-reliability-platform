@@ -216,11 +216,23 @@ windows, and validation errors.
 - The Settings view manages the lifecycle, shows the current session, and can sign out.
 - Covered by `tests/test_auth.py`; verified in the browser against `AUTH_REQUIRED=true`.
 
+### 10.5 Row-level security (complete)
+
+- Migration `4f6a7b8c9d10` enables and forces RLS on all 19 tenant-scoped domain tables with a
+  `tenant_id = current_setting('app.tenant_id')` policy; control-plane tables (`tenants`,
+  `projects`, `api_keys`) stay outside so authentication can resolve a key first.
+- `app.db.session.set_tenant_context()` sets the session value after authentication, and `get_db`
+  clears it before and after each request so pooled connections cannot leak a tenant.
+- Startup seeding, the worker and the retention job set the context explicitly.
+- Runtime traffic uses `DATABASE_APP_URL` when set; Compose provisions a non-owner `aether_app`
+  role through `docker/postgres-init.sh`. Owners and superusers bypass RLS, so this matters.
+- Covered by `tests/test_rls.py` (read isolation, empty context, cross-tenant write rejection) and
+  verified live with the API connected as `aether_app`.
+
 ### Remaining
 
 1. Queue ingestion as well, and add worker retries/dead-letter handling plus metrics.
-2. PostgreSQL row-level security policies behind the application-level tenant filters.
-3. Frontend unit tests and Playwright end-to-end coverage of the main flows.
-4. Measured load test with a published target and a provisioned Grafana dashboard.
-5. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
-6. Per-tenant retention overrides and legal holds.
+2. Frontend unit tests and Playwright end-to-end coverage of the main flows.
+3. Measured load test with a published target and a provisioned Grafana dashboard.
+4. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
+5. Per-tenant retention overrides and legal holds.

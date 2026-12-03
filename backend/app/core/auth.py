@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.keys import hash_api_key
-from app.db.session import get_db
+from app.db.session import get_db, set_tenant_context
 from app.models.tenancy import ApiKey, Tenant
 from app.services.bootstrap import get_default_tenant_project
 
@@ -48,13 +48,15 @@ async def _bootstrap_principal(db: AsyncSession) -> Principal:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Tenant bootstrap has not run",
         )
-    return Principal(
+    principal = Principal(
         tenant_id=tenant.id,
         project_id=project.id if project else None,
         api_key_id=None,
         scopes=frozenset({"admin"}),
         is_bootstrap=True,
     )
+    await set_tenant_context(db, principal.tenant_id)
+    return principal
 
 
 async def _principal_from_key(db: AsyncSession, raw: str) -> Principal | None:
@@ -73,12 +75,14 @@ async def _principal_from_key(db: AsyncSession, raw: str) -> Principal | None:
     if key.last_used_at is None or key.last_used_at < now - timedelta(minutes=5):
         key.last_used_at = now
         await db.commit()
-    return Principal(
+    principal = Principal(
         tenant_id=key.tenant_id,
         project_id=key.project_id,
         api_key_id=key.id,
         scopes=frozenset(key.scopes or []),
     )
+    await set_tenant_context(db, principal.tenant_id)
+    return principal
 
 
 async def get_principal(

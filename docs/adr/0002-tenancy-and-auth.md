@@ -27,10 +27,12 @@ product that stores prompts and tool outputs must isolate tenants and authentica
 The first consumers are SDKs and services, not interactive users. Scoped API keys are simpler to
 rotate and audit. OIDC for the console can be added later without changing the principal model.
 
-## Why not PostgreSQL RLS yet
+## Row-level security
 
-Application-level filtering is implemented and tested now. RLS is defense in depth and is planned
-once all queries are centralized. A missed predicate remains a residual risk until then.
+Application-level filtering is the primary isolation mechanism, and PostgreSQL RLS is enabled on
+every tenant-scoped table as defense in depth. The runtime must connect as a non-owner role
+(`DATABASE_APP_URL`) because owners and superusers bypass RLS; Compose provisions `aether_app`.
+The API sets `app.tenant_id` per request and clears it before returning the connection to the pool.
 
 ## Consequences
 

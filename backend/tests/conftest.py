@@ -35,6 +35,19 @@ async def _create_test_database() -> None:
     admin_url = BASE.set(drivername="postgresql", database="postgres")
     connection = await asyncpg.connect(admin_url.render_as_string(hide_password=False))
     try:
+        # The runtime role exercises RLS; provisioning it before migrations lets the
+        # migration grant table privileges. Local dev creates it via Compose.
+        await connection.execute(
+            """
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aether_app') THEN
+                    CREATE ROLE aether_app LOGIN PASSWORD 'aether_app_dev';
+                END IF;
+            END
+            $$;
+            """
+        )
         exists = await connection.fetchval(
             "SELECT 1 FROM pg_database WHERE datname = $1", TEST_DB_NAME
         )
