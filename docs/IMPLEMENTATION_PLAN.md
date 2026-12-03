@@ -206,12 +206,21 @@ windows, and validation errors.
   and the run finished `completed` with metrics. Covered by `tests/test_worker.py` and
   `tests/test_retention.py`.
 
+### 10.4 API-key management and console sign-in (complete)
+
+- `/auth/me` reports tenant, project, scopes and auth mode; the console prompts for a key when it
+  returns `401` and stores it in browser storage only.
+- `/auth/keys` supports create (raw key returned once), list (prefix only), revoke and rotate.
+  Every operation is admin-scoped and tenant-confined.
+- Bootstrap static keys keep working, and the created `bootstrap` row appears in the key list.
+- The Settings view manages the lifecycle, shows the current session, and can sign out.
+- Covered by `tests/test_auth.py`; verified in the browser against `AUTH_REQUIRED=true`.
+
 ### Remaining
 
 1. Queue ingestion as well, and add worker retries/dead-letter handling plus metrics.
 2. PostgreSQL row-level security policies behind the application-level tenant filters.
-3. Console authentication and API-key management (create, rotate, revoke).
-4. Frontend unit tests and Playwright end-to-end coverage of the main flows.
-5. Measured load test with a published target and a provisioned Grafana dashboard.
-6. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
-7. Per-tenant retention overrides and legal holds.
+3. Frontend unit tests and Playwright end-to-end coverage of the main flows.
+4. Measured load test with a published target and a provisioned Grafana dashboard.
+5. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
+6. Per-tenant retention overrides and legal holds.

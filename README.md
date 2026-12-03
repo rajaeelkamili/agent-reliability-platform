@@ -40,7 +40,8 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 - Python SDK (`sdk/python`) with nested trace/span contexts, buffered batching, idempotent retries,
   and secret redaction.
 - Alembic migrations, readiness checks, structured JSON logs with redaction, Prometheus metrics.
-- React/TypeScript console: dashboard, traces with waterfall, models, evaluations, benchmarks,
+- React/TypeScript console: sign-in with a scoped key, API-key lifecycle, dashboard, traces with
+  waterfall, models, evaluations, benchmarks,
   routing, costs, experiments, failures, and a governance view for SLOs and budgets. Every view is
   driven by the REST API; empty and loading states are explicit.
 - OpenAPI snapshot (`docs/openapi.json`) and response-shape contract tests.
@@ -66,8 +67,8 @@ docker compose up --build
 
 The backend container runs `alembic upgrade head` before starting. Compose defaults are for local
 development: change `POSTGRES_PASSWORD`, `BOOTSTRAP_API_KEY`, and `GRAFANA_ADMIN_PASSWORD` before
-using it anywhere shared. Set `AUTH_REQUIRED=true` and configure `VITE_AETHER_API_KEY` for the
-console when auth is enforced.
+using it anywhere shared. Set `AUTH_REQUIRED=true` and the console will prompt for a key; set
+`VITE_AETHER_API_KEY` instead for an unattended deployment.
 
 ## Local development
 

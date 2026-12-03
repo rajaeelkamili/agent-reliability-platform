@@ -22,6 +22,20 @@ Scopes:
 `AUTH_REQUIRED=false` resolves unauthenticated requests to the bootstrap tenant. Never use that in
 a shared environment.
 
+The console prompts for a key when `/auth/me` returns `401` and keeps it in browser storage only.
+Keys are stored server-side as SHA-256 hashes plus a display prefix; the raw key is returned once at
+creation or rotation.
+
+### Authentication and key management
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| GET | `/auth/me` | read | Tenant, project, scopes and auth mode for the caller |
+| GET | `/auth/keys` | admin | List the tenant's keys (prefix only, paginated) |
+| POST | `/auth/keys` | admin | Create a key; response includes the raw `key` once |
+| DELETE | `/auth/keys/{id}` | admin | Revoke a key immediately |
+| POST | `/auth/keys/{id}/rotate` | admin | Revoke the old key and return a replacement with the same scopes |
+
 ## Errors
 
 Errors use `application/problem+json`:

@@ -1,0 +1,488 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  KeyRound,
+  Lock,
+  LogOut,
+  Plus,
+  RefreshCw,
+  RotateCw,
+  ShieldCheck,
+  Trash2,
+  AlertTriangle,
+} from "lucide-react";
+import { api, apiList, clearStoredApiKey, getStoredApiKey, setStoredApiKey } from "../lib/api";
+import { fmtDate } from "../lib/format";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  CopyButton,
+  EmptyState,
+  PageHeader,
+  PageSkeleton,
+  StatusBadge,
+  Table,
+  Td,
+  Th,
+  cn,
+} from "../components/ui";
+
+type Principal = {
+  tenant_id: string;
+  tenant_name: string;
+  tenant_slug: string;
+  project_id: string | null;
+  project_name: string | null;
+  project_slug: string | null;
+  api_key_id: string | null;
+  scopes: string[];
+  is_bootstrap: boolean;
+  auth_required: boolean;
+};
+
+type ApiKeyRead = {
+  id: string;
+  name: string;
+  key_prefix: string;
+  project_id: string | null;
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  status: string;
+};
+
+type ApiKeyCreated = ApiKeyRead & { key: string };
+
+const ALL_SCOPES = ["ingest", "read", "admin"] as const;
+
+const scopeHelp: Record<string, string> = {
+  ingest: "Write traces and telemetry",
+  read: "Read dashboards and runs",
+  admin: "Manage keys and configuration",
+};
+
+function SecretPanel({ created, onDismiss }: { created: ApiKeyCreated; onDismiss: () => void }) {
+  const current = getStoredApiKey();
+  const isCurrent = Boolean(current && current.startsWith(created.key_prefix));
+  return (
+    <div className="rounded-2xl border border-accent-200 bg-accent-50/70 p-5">
+      <div className="flex items-start gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-600 text-white">
+          <KeyRound size={17} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-accent-900">Copy this key now</p>
+          <p className="mt-0.5 text-xs text-accent-700">
+            It is shown once and cannot be retrieved later. Store it in your secret manager.
+          </p>
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-accent-200 bg-white px-3 py-2">
+            <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink-700">{created.key}</code>
+            <CopyButton value={created.key} />
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {!isCurrent && (
+              <Button
+                size="sm"
+                variant="accent"
+                onClick={() => {
+                  setStoredApiKey(created.key);
+                  window.location.reload();
+                }}
+              >
+                Use in this console
+              </Button>
+            )}
+            {isCurrent && <Badge tone="success">Active in this browser</Badge>}
+            <Button size="sm" variant="ghost" onClick={onDismiss}>
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Settings() {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState("");
+  const [scopes, setScopes] = useState<string[]>(["read"]);
+  const [expiry, setExpiry] = useState("90");
+  const [created, setCreated] = useState<ApiKeyCreated | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const { data: me, isLoading: meLoading } = useQuery<Principal>({
+    queryKey: ["me"],
+    queryFn: () => api("/auth/me"),
+    retry: false,
+  });
+
+  const isAdmin = Boolean(me?.scopes.includes("admin"));
+
+  const keys = useQuery<ApiKeyRead[]>({
+    queryKey: ["api-keys"],
+    queryFn: () => apiList("/auth/keys?limit=100"),
+    enabled: isAdmin,
+  });
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ["api-keys"] });
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+  };
+
+  const createKey = useMutation({
+    mutationFn: () =>
+      api<ApiKeyCreated>("/auth/keys", {
+        method: "POST",
+        body: JSON.stringify({
+          name: name.trim(),
+          scopes,
+          expires_in_days: expiry === "never" ? null : Number(expiry),
+        }),
+      }),
+    onSuccess: (data) => {
+      setCreated(data);
+      setName("");
+      setError(null);
+      invalidate();
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Could not create the key."),
+  });
+
+  const revokeKey = useMutation({
+    mutationFn: (id: string) => api<ApiKeyRead>(`/auth/keys/${id}`, { method: "DELETE" }),
+    onSuccess: invalidate,
+    onError: (err) => setError(err instanceof Error ? err.message : "Could not revoke the key."),
+  });
+
+  const rotateKey = useMutation({
+    mutationFn: (id: string) =>
+      api<ApiKeyCreated>(`/auth/keys/${id}/rotate`, { method: "POST" }),
+    onSuccess: (data) => {
+      setCreated(data);
+      setError(null);
+      invalidate();
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Could not rotate the key."),
+  });
+
+  if (meLoading) return <PageSkeleton />;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Workspace"
+        title="API keys & access"
+        description="Issue scoped credentials for ingestion, dashboards and automation. Keys are hashed server-side and shown once."
+        actions={
+          isAdmin ? (
+            <Button
+              variant="secondary"
+              onClick={() => keys.refetch()}
+              loading={keys.isFetching}
+            >
+              <RefreshCw size={14} />
+              Refresh
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card className="p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-300">Tenant</p>
+          <p className="mt-2 text-sm font-semibold text-ink-900">{me?.tenant_name ?? "—"}</p>
+          <p className="mt-0.5 font-mono text-[11px] text-ink-400">{me?.tenant_slug}</p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-300">Project</p>
+          <p className="mt-2 text-sm font-semibold text-ink-900">{me?.project_name ?? "All projects"}</p>
+          <p className="mt-0.5 font-mono text-[11px] text-ink-400">{me?.project_slug ?? "—"}</p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-300">Session</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {(me?.scopes ?? []).map((scope) => (
+              <Badge key={scope} tone={scope === "admin" ? "accent" : "neutral"}>
+                {scope}
+              </Badge>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-ink-400">
+            {me?.is_bootstrap ? "Bootstrap key" : "Issued API key"} ·{" "}
+            {me?.auth_required ? "auth enforced" : "auth optional in this environment"}
+          </p>
+        </Card>
+      </div>
+
+      {created && <SecretPanel created={created} onDismiss={() => setCreated(null)} />}
+
+      {error && (
+        <div className="rounded-xl border border-danger-100 bg-danger-50 px-4 py-3 text-xs text-danger-700">
+          {error}
+        </div>
+      )}
+
+      {!isAdmin ? (
+        <EmptyState
+          icon={Lock}
+          title="Read-only session"
+          description="Your API key does not include the admin scope, so keys cannot be listed or created here. Ask an administrator for an admin key."
+        />
+      ) : (
+        <div className="grid gap-5 xl:grid-cols-12">
+          <Card className="xl:col-span-4">
+            <CardHeader
+              title="Create a key"
+              description="Choose the narrowest scope that works."
+              action={<Badge tone="accent">admin</Badge>}
+            />
+            <form
+              className="space-y-4 p-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!name.trim() || scopes.length === 0 || createKey.isPending) return;
+                createKey.mutate();
+              }}
+            >
+              <div>
+                <label htmlFor="key-name" className="mb-1.5 block text-xs font-medium text-ink-600">
+                  Label
+                </label>
+                <input
+                  id="key-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="ci-evaluations"
+                  maxLength={255}
+                  className="field"
+                />
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-ink-600">Scopes</p>
+                <div className="space-y-2">
+                  {ALL_SCOPES.map((scope) => {
+                    const active = scopes.includes(scope);
+                    return (
+                      <button
+                        key={scope}
+                        type="button"
+                        onClick={() =>
+                          setScopes((current) =>
+                            current.includes(scope)
+                              ? current.filter((item) => item !== scope)
+                              : [...current, scope],
+                          )
+                        }
+                        className={cn(
+                          "flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-300",
+                          active
+                            ? "border-accent-200 bg-accent-50/60"
+                            : "border-line bg-white hover:bg-ink-50",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "grid h-4 w-4 shrink-0 place-items-center rounded border",
+                            active ? "border-accent-600 bg-accent-600" : "border-ink-300 bg-white",
+                          )}
+                        >
+                          {active && (
+                            <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none">
+                              <path d="M2.5 6.2 5 8.5 9.5 3.5" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          )}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block font-mono text-xs font-semibold text-ink-800">{scope}</span>
+                          <span className="block text-[10px] text-ink-400">{scopeHelp[scope]}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="key-expiry" className="mb-1.5 block text-xs font-medium text-ink-600">
+                  Expiry
+                </label>
+                <select
+                  id="key-expiry"
+                  value={expiry}
+                  onChange={(event) => setExpiry(event.target.value)}
+                  className="field"
+                >
+                  <option value="30">30 days</option>
+                  <option value="90">90 days</option>
+                  <option value="365">1 year</option>
+                  <option value="never">Never</option>
+                </select>
+              </div>
+
+              <Button
+                type="submit"
+                className="w-full"
+                loading={createKey.isPending}
+                disabled={!name.trim() || scopes.length === 0}
+              >
+                <Plus size={14} />
+                Create key
+              </Button>
+              <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-ink-300">
+                <ShieldCheck size={12} className="mt-0.5 shrink-0" />
+                Admin keys can manage other keys. Prefer separate ingest and read keys per service.
+              </p>
+            </form>
+          </Card>
+
+          <Card className="xl:col-span-8">
+            <CardHeader
+              title="Issued keys"
+              description="Only a hash and display prefix are stored. Revocation is immediate."
+              action={<Badge tone="neutral">{keys.data?.length ?? 0}</Badge>}
+            />
+            <div className="mt-4">
+              {keys.isLoading ? (
+                <div className="space-y-2 px-5 pb-5">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="h-12 animate-pulse rounded-lg bg-ink-100/70" />
+                  ))}
+                </div>
+              ) : (keys.data?.length ?? 0) === 0 ? (
+                <div className="px-5 pb-5">
+                  <EmptyState
+                    icon={KeyRound}
+                    title="No keys yet"
+                    description="Create the first scoped key to connect an SDK, a CI job or another service."
+                  />
+                </div>
+              ) : (
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th>Key</Th>
+                      <Th>Scopes</Th>
+                      <Th>Status</Th>
+                      <Th>Last used</Th>
+                      <Th>Created</Th>
+                      <Th className="text-right">Actions</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {keys.data?.map((key) => {
+                      const current = getStoredApiKey();
+                      const isCurrent = Boolean(current && current.startsWith(key.key_prefix));
+                      return (
+                        <tr key={key.id} className="transition-colors hover:bg-ink-50/60">
+                          <Td>
+                            <div className="flex items-center gap-2">
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-semibold text-ink-800">{key.name}</p>
+                                <p className="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-ink-400">
+                                  {key.key_prefix}…
+                                  <CopyButton value={key.key_prefix} />
+                                </p>
+                              </div>
+                              {isCurrent && <Badge tone="accent">this session</Badge>}
+                            </div>
+                          </Td>
+                          <Td>
+                            <div className="flex flex-wrap gap-1">
+                              {key.scopes.map((scope) => (
+                                <Badge key={scope} tone={scope === "admin" ? "accent" : "neutral"}>
+                                  {scope}
+                                </Badge>
+                              ))}
+                            </div>
+                          </Td>
+                          <Td>
+                            <StatusBadge status={key.status} />
+                          </Td>
+                          <Td>
+                            <span className="text-[11px] text-ink-400">
+                              {key.last_used_at ? fmtDate(key.last_used_at) : "Never"}
+                            </span>
+                          </Td>
+                          <Td>
+                            <span className="text-[11px] text-ink-400">{fmtDate(key.created_at)}</span>
+                          </Td>
+                          <Td>
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Rotate “${key.name}”? The current key stops working immediately.`,
+                                    )
+                                  ) {
+                                    rotateKey.mutate(key.id);
+                                  }
+                                }}
+                                disabled={key.status !== "active" || rotateKey.isPending}
+                                title="Rotate key"
+                                className="grid h-7 w-7 place-items-center rounded-lg text-ink-400 transition-colors hover:bg-ink-100 hover:text-ink-700 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                <RotateCw size={13} />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Revoke “${key.name}”? This cannot be undone.`,
+                                    )
+                                  ) {
+                                    revokeKey.mutate(key.id);
+                                  }
+                                }}
+                                disabled={key.status === "revoked" || revokeKey.isPending}
+                                title="Revoke key"
+                                className="grid h-7 w-7 place-items-center rounded-lg text-ink-400 transition-colors hover:bg-danger-50 hover:text-danger-600 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </Td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </Table>
+              )}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ink-100/70 text-ink-500">
+            <AlertTriangle size={16} />
+          </span>
+          <div>
+            <p className="text-sm font-semibold text-ink-800">End this browser session</p>
+            <p className="mt-0.5 text-xs text-ink-400">
+              Clears the key from local storage. Server-side keys are unaffected.
+            </p>
+          </div>
+        </div>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            clearStoredApiKey();
+            window.location.reload();
+          }}
+          disabled={!getStoredApiKey()}
+        >
+          <LogOut size={14} />
+          Sign out
+        </Button>
+      </Card>
+    </div>
+  );
+}

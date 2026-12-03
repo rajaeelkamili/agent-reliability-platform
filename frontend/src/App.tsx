@@ -11,15 +11,18 @@ import {
   DollarSign,
   FlaskConical,
   GitBranch,
+  KeyRound,
   LayoutDashboard,
+  LogOut,
   Menu,
   Route as RouteIcon,
   ShieldCheck,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { api } from "./lib/api";
+import { ApiError, api, clearStoredApiKey, getStoredApiKey } from "./lib/api";
 import { PageSkeleton, cn } from "./components/ui";
+import SignIn from "./components/SignIn";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Traces = lazy(() => import("./pages/Traces"));
@@ -31,6 +34,7 @@ const Costs = lazy(() => import("./pages/Costs"));
 const Experiments = lazy(() => import("./pages/Experiments"));
 const Failures = lazy(() => import("./pages/Failures"));
 const Governance = lazy(() => import("./pages/Governance"));
+const Settings = lazy(() => import("./pages/Settings"));
 
 type NavItem = { to: string; label: string; icon: LucideIcon };
 type NavSection = { label: string; items: NavItem[] };
@@ -67,7 +71,21 @@ const sections: NavSection[] = [
     label: "Reliability",
     items: [{ to: "/governance", label: "Governance", icon: ShieldCheck }],
   },
+  {
+    label: "Workspace",
+    items: [{ to: "/settings", label: "API keys", icon: KeyRound }],
+  },
 ];
+
+type CurrentPrincipal = {
+  tenant_name: string;
+  tenant_slug: string;
+  project_name: string | null;
+  project_slug: string | null;
+  scopes: string[];
+  is_bootstrap: boolean;
+  auth_required: boolean;
+};
 
 const pageMeta: Record<string, { section: string; title: string }> = {
   "/": { section: "Overview", title: "Dashboard" },
@@ -80,6 +98,7 @@ const pageMeta: Record<string, { section: string; title: string }> = {
   "/costs": { section: "Efficiency", title: "Costs" },
   "/models": { section: "Efficiency", title: "Models" },
   "/governance": { section: "Reliability", title: "Governance" },
+  "/settings": { section: "Workspace", title: "API keys" },
 };
 
 function BrandMark() {
@@ -105,6 +124,17 @@ export default function App() {
     retry: false,
   });
 
+  const {
+    data: me,
+    error: meError,
+    isLoading: meLoading,
+  } = useQuery<CurrentPrincipal>({
+    queryKey: ["me"],
+    queryFn: () => api("/auth/me"),
+    retry: false,
+    staleTime: 60_000,
+  });
+
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname]);
@@ -114,6 +144,28 @@ export default function App() {
   }, [meta.title]);
 
   const healthy = health?.status === "ok";
+  const storedKey = getStoredApiKey();
+
+  if (meLoading) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-surface-subtle px-6">
+        <div className="w-full max-w-md">
+          <PageSkeleton />
+        </div>
+      </div>
+    );
+  }
+
+  if (meError instanceof ApiError && meError.status === 401) {
+    return <SignIn />;
+  }
+
+  const initials = (me?.tenant_name ?? "AE")
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="min-h-screen">
@@ -153,12 +205,16 @@ export default function App() {
 
         <div className="relative px-3">
           <div className="flex items-center gap-3 rounded-xl bg-white/[0.04] px-3 py-2.5 ring-1 ring-inset ring-white/[0.07]">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[11px] font-bold text-white/90">
-              DEV
+            <div className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[10px] font-bold uppercase text-white/90">
+              {me?.auth_required ? "KEY" : "DEV"}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-white/90">Local workspace</p>
-              <p className="truncate text-[10px] text-white/35">Development environment</p>
+              <p className="truncate text-xs font-semibold text-white/90">
+                {me?.tenant_name ?? "Local workspace"}
+              </p>
+              <p className="truncate text-[10px] text-white/35">
+                {me?.project_name ?? me?.tenant_slug ?? "Development environment"}
+              </p>
             </div>
             <span className={cn("ml-auto h-1.5 w-1.5 shrink-0 rounded-full", healthy ? "bg-success-500" : "bg-danger-500")} />
           </div>
@@ -233,6 +289,17 @@ export default function App() {
               </a>
             </div>
           </div>
+          {storedKey && (
+            <button
+              onClick={() => {
+                clearStoredApiKey();
+                window.location.reload();
+              }}
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-medium text-white/40 transition-colors hover:bg-white/[0.05] hover:text-white/80"
+            >
+              <LogOut size={12} /> Sign out
+            </button>
+          )}
         </div>
       </aside>
 
@@ -266,7 +333,7 @@ export default function App() {
                 {healthy ? "Operational" : "Degraded"}
               </div>
               <span className="hidden rounded-md bg-ink-100/80 px-2 py-1 text-[10px] font-semibold tracking-[0.1em] text-ink-400 md:inline">
-                DEV
+                {me?.auth_required ? "KEY" : "DEV"}
               </span>
               <a
                 href="http://localhost:8000/docs"
@@ -279,7 +346,7 @@ export default function App() {
                 <BookOpen size={16} />
               </a>
               <div className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-ink-700 to-ink-900 text-[11px] font-semibold text-white ring-2 ring-white">
-                AE
+                {initials}
               </div>
             </div>
           </div>
@@ -298,6 +365,7 @@ export default function App() {
               <Route path="/failures" element={<Failures />} />
               <Route path="/experiments" element={<Experiments />} />
               <Route path="/governance" element={<Governance />} />
+              <Route path="/settings" element={<Settings />} />
             </Routes>
           </Suspense>
         </main>

@@ -9,10 +9,14 @@
 
 ## Key rotation
 
-1. Create a new API key with the required scopes (`ingest`, `read`, `admin`).
-2. Update clients to use the new key.
-3. Revoke the old key (`revoked_at = now()`); revoked keys are rejected immediately.
-4. Audit: `GET /api/v1/...` is not key-specific; check application logs for 401s.
+1. Rotate from the console (**Workspace → API keys**) or `POST /api/v1/auth/keys/{id}/rotate`.
+   The old key is revoked immediately and the new raw key is returned once.
+2. Or create a new key with the required scopes (`ingest`, `read`, `admin`), update clients, then
+   revoke the old key.
+3. Revoked keys are rejected immediately; expired keys (`expires_at`) are rejected too.
+4. Audit: `POST /auth/keys` returns the prefix only after creation; watch application logs for 401s
+   and the `last_used_at` column for stale keys.
+5. Treat the raw key as a secret: the server stores only its SHA-256 hash and display prefix.
 
 ## Incident response
 

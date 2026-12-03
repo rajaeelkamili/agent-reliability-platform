@@ -68,13 +68,13 @@ This table supersedes the Phase 1 snapshot above.
 | Controlled experiments | Partial | Canary, shadow, regression rollback, approval trail; no sequential A/B |
 | Budget governance | Implemented | Budgets, status, alerts, hard-stop routing enforcement |
 | Reliability analytics/SLOs | Partial | SLOs with burn/breach evidence and ranked RCA |
-| Console | Implemented | Ten views covering every domain; real API data only |
+| Console | Implemented | Eleven views including sign-in and API-key management; real API data only |
 | Domain models/versioned APIs | Implemented | `/api/v1`, OpenAPI snapshot, response-shape contract tests |
-| Tenancy/authz | Partial | Scoped hashed keys and tests; application-level isolation only, no RLS |
+| Tenancy/authz | Partial | DB-backed scoped keys, create/rotate/revoke, console sign-in; application-level isolation only, no RLS |
 | Migrations | Implemented | Alembic chain + `alembic check` in CI |
 | Async processing separation | Partial | Redis Streams worker for eval/benchmark runs; synchronous by default, ingestion not queued |
 | Secrets/prompt redaction | Partial | Log/SDK redaction, request-body ceiling and scheduled retention; field-level redaction missing |
-| Tests | Partial | 79 backend + 17 SDK; no frontend, e2e, or measured load suite |
+| Tests | Partial | 87 backend + 17 SDK; no frontend, e2e, or measured load suite |
 | Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose with worker; no provisioned Grafana dashboards |
 | Seeded demo data | Implemented | Idempotent `examples/seeded_demo.py` with traces, runs, SLOs, budgets |
 | Documentation set | Implemented | Architecture, ADRs, data model, API, threat model, PRD, plan, runbooks |
