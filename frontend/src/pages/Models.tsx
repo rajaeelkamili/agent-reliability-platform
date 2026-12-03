@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Boxes, Cpu, RefreshCw, SearchX, Wrench } from "lucide-react";
-import { api } from "../lib/api";
+import { apiList } from "../lib/api";
 import { fmtNumber } from "../lib/format";
 import {
   Badge,
@@ -41,7 +41,7 @@ export default function Models() {
   const [query, setQuery] = useState("");
   const { data, isLoading, refetch, isFetching } = useQuery<Model[]>({
     queryKey: ["models"],
-    queryFn: () => api("/models"),
+    queryFn: () => apiList("/models"),
   });
 
   if (isLoading) return <PageSkeleton />;

@@ -167,15 +167,31 @@ Implemented:
 Acceptance (verified): `npm run build` passes, the console renders every route with no browser
 console errors, `ruff check app tests` passes, `pytest` passes, and `alembic check` is clean.
 
-## Phase 10 - Hardening (open)
+## Phase 10 - Hardening
 
-Ordered by impact:
+Ordered by impact.
 
-1. Pagination on every list endpoint (envelope with `items`, `total`, `limit`, `offset`).
-2. Edge protections: per-tenant rate limiting and request-body size enforcement.
-3. Redis-backed worker for ingestion, evaluation, and benchmarking; retention job.
-4. PostgreSQL row-level security policies behind the application-level tenant filters.
-5. Console authentication and API-key management (create, rotate, revoke).
-6. Frontend unit tests and Playwright end-to-end coverage of the main flows.
-7. Measured load test with a published target and a provisioned Grafana dashboard.
-8. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
+### 10.1 Pagination (complete)
+
+Every list endpoint now shares one envelope (`items`, `total`, `limit`, `offset`) via
+`app/schemas/pagination.py` and `app/core/pagination.py`. The console unwraps it through
+`apiList()` in `frontend/src/lib/api.ts`. Contract tests cover the envelope, `limit`/`offset`
+windows, and validation errors.
+
+### 10.2 Edge protections (complete)
+
+- `RateLimitMiddleware`: per-caller fixed window keyed by a SHA-256 of the API key (falling back to
+  client host), `429` with `Retry-After`, health/metrics exempt.
+- `BodySizeLimitMiddleware`: `Content-Length` fast path plus streamed byte counting, `413` above
+  `MAX_PAYLOAD_BYTES`.
+- Both are pure ASGI in `app/core/protection.py` and covered by `tests/test_protection.py`.
+- The rate-limit counter is in-process; a shared store is required for multi-replica deployments.
+
+### Remaining
+
+1. Redis-backed worker for ingestion, evaluation, and benchmarking; retention job.
+2. PostgreSQL row-level security policies behind the application-level tenant filters.
+3. Console authentication and API-key management (create, rotate, revoke).
+4. Frontend unit tests and Playwright end-to-end coverage of the main flows.
+5. Measured load test with a published target and a provisioned Grafana dashboard.
+6. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.

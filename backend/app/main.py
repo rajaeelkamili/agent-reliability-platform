@@ -12,6 +12,7 @@ from app.config import settings
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.core.protection import BodySizeLimitMiddleware, RateLimitMiddleware
 from app.core.telemetry import instrument_fastapi, instrument_sqlalchemy, setup_telemetry
 from app.db.session import SessionLocal, engine
 from app.services.bootstrap import ensure_bootstrap
@@ -52,6 +53,17 @@ app.add_middleware(
     allow_credentials=allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+app.add_middleware(
+    BodySizeLimitMiddleware,
+    max_bytes=settings.max_payload_bytes,
+)
+app.add_middleware(
+    RateLimitMiddleware,
+    enabled=settings.rate_limit_enabled,
+    requests=settings.rate_limit_requests,
+    window_seconds=settings.rate_limit_window_seconds,
+    api_key_header=settings.api_key_header,
 )
 app.add_middleware(RequestContextMiddleware)
 install_error_handlers(app)

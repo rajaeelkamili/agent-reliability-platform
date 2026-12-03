@@ -7,6 +7,7 @@ frontend must be updated in the same change, or the response model drifted by ac
 from __future__ import annotations
 
 TRACE_ENVELOPE_KEYS = {"items", "total", "limit", "offset"}
+PAGE_KEYS = TRACE_ENVELOPE_KEYS
 SUMMARY_KEYS = {
     "total_traces",
     "completed_traces",
@@ -65,11 +66,13 @@ ROUTING_DECISION_KEYS = {
 }
 
 
-def _get_list(client, path: str) -> list:
+def _get_page(client, path: str) -> dict:
     response = client.get(path)
     assert response.status_code == 200, (path, response.text)
     body = response.json()
-    assert isinstance(body, list), f"{path} must return a JSON array"
+    assert set(body) == PAGE_KEYS, f"{path} must return a pagination envelope"
+    assert isinstance(body["items"], list)
+    assert isinstance(body["total"], int)
     return body
 
 
@@ -92,7 +95,7 @@ def test_traces_use_pagination_envelope(client):
     assert isinstance(body["items"], list)
 
 
-def test_list_endpoints_return_arrays(client):
+def test_list_endpoints_return_pages(client):
     for path in (
         "/api/v1/models",
         "/api/v1/experiments",
@@ -108,7 +111,28 @@ def test_list_endpoints_return_arrays(client):
         "/api/v1/budgets",
         "/api/v1/budgets/status",
     ):
-        _get_list(client, path)
+        _get_page(client, path)
+
+
+def test_pagination_limit_and_offset_are_honoured(client):
+    for prompt in ("one", "two", "three"):
+        created = client.post(
+            "/api/v1/evaluations/datasets", json={"name": prompt, "kind": "qa"}
+        )
+        assert created.status_code == 201
+
+    first = client.get("/api/v1/evaluations/datasets", params={"limit": 2, "offset": 0})
+    assert first.status_code == 200
+    assert first.json()["total"] == 3
+    assert len(first.json()["items"]) == 2
+    assert first.json()["limit"] == 2
+
+    second = client.get("/api/v1/evaluations/datasets", params={"limit": 2, "offset": 2})
+    assert second.status_code == 200
+    assert len(second.json()["items"]) == 1
+
+    invalid = client.get("/api/v1/evaluations/datasets", params={"limit": 0})
+    assert invalid.status_code == 422
 
 
 def test_analytics_summary_contract(client):
@@ -129,7 +153,7 @@ def test_routing_decision_contract(client):
     assert set(decision) == ROUTING_DECISION_KEYS
     assert {"candidates", "constraint_relaxation"} <= set(decision["evidence"])
 
-    listed = _get_list(client, "/api/v1/routing/decisions")
+    listed = _get_page(client, "/api/v1/routing/decisions")["items"]
     assert listed and set(listed[0]) == ROUTING_DECISION_KEYS
 
 
@@ -140,7 +164,7 @@ def test_slo_status_contract(client):
     )
     assert created.status_code == 201, created.text
 
-    statuses = _get_list(client, "/api/v1/slos/status")
+    statuses = _get_page(client, "/api/v1/slos/status")["items"]
     assert len(statuses) == 1
     assert set(statuses[0]) == SLO_STATUS_KEYS
 
@@ -152,6 +176,6 @@ def test_budget_status_contract(client):
     )
     assert created.status_code == 201, created.text
 
-    statuses = _get_list(client, "/api/v1/budgets/status")
+    statuses = _get_page(client, "/api/v1/budgets/status")["items"]
     assert len(statuses) == 1
     assert set(statuses[0]) == BUDGET_STATUS_KEYS

@@ -4,7 +4,7 @@ from __future__ import annotations
 def _models(client) -> tuple[str, str, str, str]:
     response = client.get("/api/v1/models")
     assert response.status_code == 200
-    models = response.json()
+    models = response.json()["items"]
     return models[0]["id"], models[0]["model_id"], models[1]["id"], models[1]["model_id"]
 
 

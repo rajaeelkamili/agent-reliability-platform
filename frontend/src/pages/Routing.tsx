@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowRight, Check, CircleSlash, Route as RouteIcon, Sparkles, X } from "lucide-react";
-import { api } from "../lib/api";
+import { api, apiList } from "../lib/api";
 import { fmtDate, fmtMoney, fmtMs, shortId } from "../lib/format";
 import {
   Badge,
@@ -57,11 +57,11 @@ export default function Routing() {
 
   const { data: decisions } = useQuery<Decision[]>({
     queryKey: ["routing-decisions"],
-    queryFn: () => api("/routing/decisions"),
+    queryFn: () => apiList("/routing/decisions"),
   });
   const { data: models } = useQuery<{ id: string; name: string; model_id: string }[]>({
     queryKey: ["models"],
-    queryFn: () => api("/models"),
+    queryFn: () => apiList("/models"),
   });
 
   const decide = useMutation({

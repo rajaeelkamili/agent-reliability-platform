@@ -6,21 +6,27 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Principal, require_admin, require_read
+from app.core.pagination import PageParams, page_params
 from app.db.session import get_db
 from app.schemas.models import LLMModelCreate, LLMModelRead
+from app.schemas.pagination import Page
 from app.services import models as svc
 
 router = APIRouter(prefix="/models", tags=["models"])
 
 
-@router.get("", response_model=list[LLMModelRead])
+@router.get("", response_model=Page[LLMModelRead])
 async def list_models(
     active_only: bool = Query(True),
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
     await svc.seed_models(db, principal.tenant_id)
-    return await svc.list_models(db, principal.tenant_id, active_only=active_only)
+    items, total = await svc.list_models_page(
+        db, principal.tenant_id, params, active_only=active_only
+    )
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)
 
 
 @router.post("", response_model=LLMModelRead, status_code=201)

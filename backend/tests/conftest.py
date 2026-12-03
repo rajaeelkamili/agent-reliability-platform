@@ -27,6 +27,7 @@ os.environ["DATABASE_URL"] = TEST_URL.render_as_string(hide_password=False)
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("AUTH_REQUIRED", "false")
 os.environ.setdefault("BOOTSTRAP_API_KEY", "test-admin-key")
+os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
 ADMIN_KEY = os.environ["BOOTSTRAP_API_KEY"]
 
 

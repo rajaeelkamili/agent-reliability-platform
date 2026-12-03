@@ -8,8 +8,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Principal, require_admin, require_read
+from app.core.pagination import PageParams, fetch_page, page_params
 from app.db.session import get_db
-from app.models.entities import EvalDataset, EvalItem, EvalRun, Evaluator, EvaluatorVersion
+from app.models.entities import (
+    EvalDataset,
+    EvalItem,
+    EvalResult,
+    EvalRun,
+    Evaluator,
+    EvaluatorVersion,
+)
 from app.schemas.evaluations import (
     EvalDatasetCreate,
     EvalDatasetRead,
@@ -22,6 +30,7 @@ from app.schemas.evaluations import (
     EvaluatorVersionCreate,
     EvaluatorVersionRead,
 )
+from app.schemas.pagination import Page
 from app.services import evaluation as svc
 from app.services import evaluators as evaluator_svc
 
@@ -41,17 +50,19 @@ async def create_dataset(
     return dataset
 
 
-@router.get("/datasets", response_model=list[EvalDatasetRead])
+@router.get("/datasets", response_model=Page[EvalDatasetRead])
 async def list_datasets(
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
+    stmt = (
         select(EvalDataset)
         .where(EvalDataset.tenant_id == principal.tenant_id)
         .order_by(EvalDataset.created_at.desc())
     )
-    return list(result.scalars().all())
+    items, total = await fetch_page(db, stmt, params)
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)
 
 
 @router.post("/datasets/{dataset_id}/items", status_code=201)
@@ -96,17 +107,19 @@ async def create_evaluator(
     return evaluator
 
 
-@router.get("/evaluators", response_model=list[EvaluatorRead])
+@router.get("/evaluators", response_model=Page[EvaluatorRead])
 async def list_evaluators(
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
+    stmt = (
         select(Evaluator)
         .where(Evaluator.tenant_id == principal.tenant_id)
         .order_by(Evaluator.name)
     )
-    return list(result.scalars().all())
+    items, total = await fetch_page(db, stmt, params)
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)
 
 
 @router.post(
@@ -198,17 +211,19 @@ async def execute_run(
         raise HTTPException(404, str(exc)) from exc
 
 
-@router.get("/runs", response_model=list[EvalRunRead])
+@router.get("/runs", response_model=Page[EvalRunRead])
 async def list_runs(
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
+    stmt = (
         select(EvalRun)
         .where(EvalRun.tenant_id == principal.tenant_id)
         .order_by(EvalRun.created_at.desc())
     )
-    return list(result.scalars().all())
+    items, total = await fetch_page(db, stmt, params)
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)
 
 
 @router.get("/runs/{run_id}", response_model=EvalRunRead)
@@ -223,13 +238,20 @@ async def get_run(
     return run
 
 
-@router.get("/runs/{run_id}/results", response_model=list[EvalResultRead])
+@router.get("/runs/{run_id}/results", response_model=Page[EvalResultRead])
 async def list_run_results(
     run_id: uuid.UUID,
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
     run = await db.get(EvalRun, run_id)
     if run is None or run.tenant_id != principal.tenant_id:
         raise HTTPException(404, "run not found")
-    return await svc.list_results(db, principal.tenant_id, run_id)
+    stmt = (
+        select(EvalResult)
+        .where(EvalResult.run_id == run_id, EvalResult.tenant_id == principal.tenant_id)
+        .order_by(EvalResult.created_at)
+    )
+    items, total = await fetch_page(db, stmt, params)
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)

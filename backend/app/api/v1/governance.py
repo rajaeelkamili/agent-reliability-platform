@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Principal, require_admin, require_read
+from app.core.pagination import PageParams, page_params
 from app.db.session import get_db
 from app.schemas.governance import (
     BudgetCreate,
@@ -14,6 +15,7 @@ from app.schemas.governance import (
     SLORead,
     SLOStatus,
 )
+from app.schemas.pagination import Page
 from app.services import governance as svc
 
 router = APIRouter(tags=["governance"])
@@ -32,23 +34,25 @@ async def create_slo(
         raise HTTPException(409, "an SLO with that name already exists") from exc
 
 
-@router.get("/slos", response_model=list[SLORead])
+@router.get("/slos", response_model=Page[SLORead])
 async def list_slos(
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
-    return await svc.list_slos(db, principal.tenant_id)
+    items, total = await svc.list_slos_page(db, principal.tenant_id, params)
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)
 
 
-@router.get("/slos/status", response_model=list[SLOStatus])
+@router.get("/slos/status", response_model=Page[SLOStatus])
 async def slo_statuses(
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
-    return [
-        await svc.slo_status(db, principal.tenant_id, slo)
-        for slo in await svc.list_slos(db, principal.tenant_id)
-    ]
+    slos, total = await svc.list_slos_page(db, principal.tenant_id, params)
+    items = [await svc.slo_status(db, principal.tenant_id, slo) for slo in slos]
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)
 
 
 @router.post("/budgets", response_model=BudgetRead, status_code=201)
@@ -67,20 +71,22 @@ async def create_budget(
         raise HTTPException(409, "a budget with that name already exists") from exc
 
 
-@router.get("/budgets", response_model=list[BudgetRead])
+@router.get("/budgets", response_model=Page[BudgetRead])
 async def list_budgets(
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
-    return await svc.list_budgets(db, principal.tenant_id)
+    items, total = await svc.list_budgets_page(db, principal.tenant_id, params)
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)
 
 
-@router.get("/budgets/status", response_model=list[BudgetStatus])
+@router.get("/budgets/status", response_model=Page[BudgetStatus])
 async def budget_statuses(
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
-    return [
-        await svc.budget_status(db, principal.tenant_id, budget)
-        for budget in await svc.list_budgets(db, principal.tenant_id)
-    ]
+    budgets, total = await svc.list_budgets_page(db, principal.tenant_id, params)
+    items = [await svc.budget_status(db, principal.tenant_id, budget) for budget in budgets]
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)

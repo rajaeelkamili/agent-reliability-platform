@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     max_ingest_batch_size: int = 500
     max_payload_bytes: int = 2_000_000
 
+    # Edge protections. Rate limiting is per caller (API key, else client host) and
+    # in-process; use a shared store when running multiple replicas.
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = 300
+    rate_limit_window_seconds: int = 60
+
     cors_origins: str = "*"
 
 

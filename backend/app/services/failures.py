@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.pagination import PageParams, fetch_page
 from app.models.entities import Failure
 from app.models.trace import AgentTrace, Span
 
@@ -132,3 +133,16 @@ async def list_failures(
         stmt = stmt.where(Failure.type == failure_type)
     stmt = stmt.order_by(Failure.detected_at.desc()).limit(limit)
     return list((await db.execute(stmt)).scalars().all())
+
+
+async def list_failures_page(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    params: PageParams,
+    failure_type: str | None = None,
+) -> tuple[list[Failure], int]:
+    stmt = select(Failure).where(Failure.tenant_id == tenant_id)
+    if failure_type:
+        stmt = stmt.where(Failure.type == failure_type)
+    stmt = stmt.order_by(Failure.detected_at.desc())
+    return await fetch_page(db, stmt, params)

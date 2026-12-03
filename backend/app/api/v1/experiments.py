@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Principal, require_admin, require_read
+from app.core.pagination import PageParams, page_params
 from app.db.session import get_db
 from app.models.entities import ExperimentEvent
 from app.schemas.experiments import (
@@ -17,6 +18,7 @@ from app.schemas.experiments import (
     ExperimentRead,
     ExperimentTransitionRequest,
 )
+from app.schemas.pagination import Page
 from app.services import experiments as svc
 
 router = APIRouter(tags=["experiments"])
@@ -37,12 +39,14 @@ async def create(
     return experiment
 
 
-@router.get("/experiments", response_model=list[ExperimentRead])
+@router.get("/experiments", response_model=Page[ExperimentRead])
 async def list_experiments(
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
-    return await svc.list_experiments(db, principal.tenant_id)
+    items, total = await svc.list_experiments_page(db, principal.tenant_id, params)
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)
 
 
 @router.get("/experiments/{experiment_id}", response_model=ExperimentRead)

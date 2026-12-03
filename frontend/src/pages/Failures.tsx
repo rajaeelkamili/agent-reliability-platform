@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowUpRight, Radar, RefreshCw, ShieldCheck } from "lucide-react";
-import { api } from "../lib/api";
+import { api, apiList } from "../lib/api";
 import { fmtDate, shortId } from "../lib/format";
 import {
   Badge,
@@ -50,7 +50,7 @@ export default function Failures() {
   const [severity, setSeverity] = useState<SeverityFilter>("all");
   const { data, isLoading, refetch, isFetching } = useQuery<Failure[]>({
     queryKey: ["failures"],
-    queryFn: () => api("/failures?limit=200"),
+    queryFn: () => apiList("/failures?limit=200"),
   });
   const detect = useMutation({
     mutationFn: () => api("/failures/detect-all", { method: "POST" }),

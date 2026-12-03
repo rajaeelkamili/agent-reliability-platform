@@ -23,7 +23,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { api } from "../lib/api";
+import { api, apiList } from "../lib/api";
 import { durationMs, fmtMoney, fmtMs, fmtNumber, fmtPct, relTime } from "../lib/format";
 import {
   Badge,
@@ -103,11 +103,11 @@ export default function Dashboard() {
   });
   const { data: slos } = useQuery<SLOStatus[]>({
     queryKey: ["slo-status"],
-    queryFn: () => api("/slos/status"),
+    queryFn: () => apiList("/slos/status"),
   });
   const { data: budgets } = useQuery<BudgetStatus[]>({
     queryKey: ["budget-status"],
-    queryFn: () => api("/budgets/status"),
+    queryFn: () => apiList("/budgets/status"),
   });
 
   if (isLoading || !data) return <PageSkeleton />;

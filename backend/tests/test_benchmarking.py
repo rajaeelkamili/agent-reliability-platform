@@ -4,7 +4,7 @@ from __future__ import annotations
 def _model_id(client) -> str:
     response = client.get("/api/v1/models")
     assert response.status_code == 200
-    return response.json()[0]["id"]
+    return response.json()["items"][0]["id"]
 
 
 def _dataset(client, name: str) -> str:

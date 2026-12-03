@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.pagination import PageParams, fetch_page
 from app.models.entities import BenchmarkResult, BenchmarkRun, LLMModel, RoutingDecision
 from app.schemas.routing import RoutingRequest
 from app.services import governance
@@ -205,3 +206,14 @@ async def list_decisions(
         .limit(limit)
     )
     return list((await db.execute(stmt)).scalars().all())
+
+
+async def list_decisions_page(
+    db: AsyncSession, tenant_id: uuid.UUID, params: PageParams
+) -> tuple[list[RoutingDecision], int]:
+    stmt = (
+        select(RoutingDecision)
+        .where(RoutingDecision.tenant_id == tenant_id)
+        .order_by(RoutingDecision.created_at.desc())
+    )
+    return await fetch_page(db, stmt, params)

@@ -51,8 +51,10 @@ def test_eval_run_scores_items_and_reports_uncertainty(client):
 
     results = client.get(f"/api/v1/evaluations/runs/{run['id']}/results")
     assert results.status_code == 200
-    assert len(results.json()) == 2
-    assert {result["passed"] for result in results.json()} == {True, False}
+    body = results.json()
+    assert body["total"] == 2
+    assert len(body["items"]) == 2
+    assert {result["passed"] for result in body["items"]} == {True, False}
 
 
 def test_eval_is_reproducible_with_the_same_seed(client):
@@ -98,7 +100,7 @@ def test_item_without_expected_answer_is_reported_not_scored(client):
     assert metrics["errors"] == 1
     assert metrics["coverage"] == 0.0
 
-    results = client.get(f"/api/v1/evaluations/runs/{run['id']}/results").json()
+    results = client.get(f"/api/v1/evaluations/runs/{run['id']}/results").json()["items"]
     assert results[0]["error"]
     assert results[0]["passed"] is False
 

@@ -16,5 +16,6 @@ def test_failure_detection_is_idempotent(client):
 
     failures = client.get("/api/v1/failures")
     assert failures.status_code == 200
-    assert len(failures.json()) == 1
-    assert failures.json()[0]["type"] == "agent_failure"
+    body = failures.json()
+    assert body["total"] == 1
+    assert body["items"][0]["type"] == "agent_failure"

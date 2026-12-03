@@ -41,8 +41,24 @@ Errors use `application/problem+json`:
 
 ## Pagination
 
-List endpoints use `limit` and `offset` today. Cursor pagination is planned for traces once
-volume requires it. Responses include `limit` and `offset` where applicable.
+Every list endpoint accepts `limit` (1–500, default 50) and `offset` (>= 0) and returns the same
+envelope:
+
+```json
+{ "items": [], "total": 0, "limit": 50, "offset": 0 }
+```
+
+`total` is the count for the current filters, independent of `limit`/`offset`. Cursor pagination is
+planned for traces once volume requires it.
+
+## Limits
+
+- Request bodies larger than `MAX_PAYLOAD_BYTES` (default 2,000,000 bytes) are rejected with `413`.
+- Callers are rate limited per API key (falling back to client host) to
+  `RATE_LIMIT_REQUESTS` per `RATE_LIMIT_WINDOW_SECONDS` (default 300 per 60s) and receive `429`
+  with a `Retry-After` header. Health and metrics endpoints are exempt. The counter is in-process;
+  a multi-replica deployment needs a shared store (planned).
+
 
 ## Endpoints
 
@@ -236,7 +252,7 @@ counts. Budget status reports spend, remaining budget, utilization, and `ok`/`wa
 
 | Method | Path | Scope | Description |
 |---|---|---|---|
-| GET | `/failures` | read | List failures (`type`, `limit`) |
+| GET | `/failures` | read | List failures (`type`, `limit`, `offset`) |
 | POST | `/failures/detect-all` | admin | Detect failures for the tenant |
 
 ### Analytics

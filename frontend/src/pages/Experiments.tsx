@@ -15,7 +15,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, apiList } from "../lib/api";
 import { fmtDate, fmtPct, shortId } from "../lib/format";
 import {
   Badge,
@@ -115,9 +115,9 @@ export default function Experiments() {
 
   const { data, isLoading, refetch, isFetching } = useQuery<Experiment[]>({
     queryKey: ["experiments"],
-    queryFn: () => api("/experiments?limit=100"),
+    queryFn: () => apiList("/experiments?limit=100"),
   });
-  const { data: models } = useQuery<Model[]>({ queryKey: ["models"], queryFn: () => api("/models") });
+  const { data: models } = useQuery<Model[]>({ queryKey: ["models"], queryFn: () => apiList("/models") });
   const { data: events } = useQuery<{ items: ExperimentEvent[]; total: number }>({
     queryKey: ["exp-events", selected?.id],
     queryFn: () => api(`/experiments/${selected?.id}/events`),

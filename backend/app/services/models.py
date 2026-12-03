@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.pagination import PageParams, fetch_page
 from app.models.entities import LLMModel
 from app.schemas.models import LLMModelCreate
 
@@ -104,6 +105,19 @@ async def list_models(
         stmt = stmt.where(LLMModel.active.is_(True))
     stmt = stmt.order_by(LLMModel.provider, LLMModel.name)
     return list((await db.execute(stmt)).scalars().all())
+
+
+async def list_models_page(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    params: PageParams,
+    active_only: bool = True,
+) -> tuple[list[LLMModel], int]:
+    stmt = select(LLMModel).where(LLMModel.tenant_id == tenant_id)
+    if active_only:
+        stmt = stmt.where(LLMModel.active.is_(True))
+    stmt = stmt.order_by(LLMModel.provider, LLMModel.name)
+    return await fetch_page(db, stmt, params)
 
 
 async def get_model(

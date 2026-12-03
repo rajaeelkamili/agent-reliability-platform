@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.pagination import PageParams, fetch_page
 from app.models.entities import CostRecommendation
 from app.models.trace import AgentTrace, Span
 from app.services.models import list_models
@@ -161,3 +162,16 @@ async def list_recommendations(
         stmt = stmt.where(CostRecommendation.status == status)
     stmt = stmt.order_by(CostRecommendation.created_at.desc())
     return list((await db.execute(stmt)).scalars().all())
+
+
+async def list_recommendations_page(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    params: PageParams,
+    status: str | None = None,
+) -> tuple[list[CostRecommendation], int]:
+    stmt = select(CostRecommendation).where(CostRecommendation.tenant_id == tenant_id)
+    if status:
+        stmt = stmt.where(CostRecommendation.status == status)
+    stmt = stmt.order_by(CostRecommendation.created_at.desc())
+    return await fetch_page(db, stmt, params)

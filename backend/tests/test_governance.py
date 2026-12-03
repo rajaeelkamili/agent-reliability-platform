@@ -18,7 +18,7 @@ def test_slo_status_is_computed_from_traces(client):
 
     statuses = client.get("/api/v1/slos/status")
     assert statuses.status_code == 200
-    body = statuses.json()[0]
+    body = statuses.json()["items"][0]
     assert body["status"] == "breaching"
     assert body["meets_objective"] is False
     assert body["success_rate"] == 0.5
@@ -34,7 +34,7 @@ def test_slo_with_no_data_is_not_reported_as_meeting(client):
         json={"name": "empty-slo", "agent_name": "nobody", "objective": 0.99},
     )
     assert created.status_code == 201
-    body = client.get("/api/v1/slos/status").json()[0]
+    body = client.get("/api/v1/slos/status").json()["items"][0]
     assert body["status"] == "no_data"
     assert body["meets_objective"] is False
 
@@ -56,7 +56,7 @@ def test_budget_status_reports_spend_and_exceeded(client):
     )
     assert created.status_code == 201
 
-    status = client.get("/api/v1/budgets/status").json()[0]
+    status = client.get("/api/v1/budgets/status").json()["items"][0]
     assert status["spend_usd"] == 4.0
     assert status["remaining_usd"] == 6.0
     assert status["utilization"] == 0.4
@@ -66,7 +66,7 @@ def test_budget_status_reports_spend_and_exceeded(client):
         "/api/v1/traces",
         json={"agent_name": "budget-agent", "status": "completed", "total_cost_usd": 8.0},
     )
-    status = client.get("/api/v1/budgets/status").json()[0]
+    status = client.get("/api/v1/budgets/status").json()["items"][0]
     assert status["spend_usd"] == 12.0
     assert status["status"] == "exceeded"
 

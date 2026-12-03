@@ -10,6 +10,13 @@ function apiKey(): string | undefined {
   }
 }
 
+export type Page<T> = {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const key = apiKey();
   const res = await fetch(`${BASE}${path}`, {
@@ -30,4 +37,13 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(text || res.statusText);
   }
   return res.json() as Promise<T>;
+}
+
+/**
+ * Fetch a paginated endpoint and return its items. Use this for list queries;
+ * the API wraps every list in `{ items, total, limit, offset }`.
+ */
+export async function apiList<T>(path: string, init?: RequestInit): Promise<T[]> {
+  const page = await api<Page<T>>(path, init);
+  return page.items;
 }

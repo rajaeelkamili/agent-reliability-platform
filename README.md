@@ -9,7 +9,7 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 > routing, controlled experiments with approval gates and regression rollback, and a Python SDK for
 > trace ingestion, OTLP/HTTP ingestion at `/api/v1/otlp/v1/traces` (plus the SDK's
 > `AetherSpanExporter`), and a full React console covering every domain. The async worker,
-> retention, rate limiting, and PostgreSQL RLS remain open. See
+> retention, and PostgreSQL RLS remain open. See
 > [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Simulations are labelled; no
 > performance numbers are fabricated.
 
@@ -98,7 +98,10 @@ See `backend/.env.example`. Important settings:
 | `BOOTSTRAP_API_KEY` | Raw key created for the bootstrap tenant; never logged |
 | `OPENAI_API_KEY` | Empty => deterministic mock provider |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP export for backend self-telemetry |
-| `MAX_INGEST_BATCH_SIZE` | Batch limit (used by Phase 2 ingestion) |
+| `MAX_INGEST_BATCH_SIZE` | Batch limit for ingestion |
+| `MAX_PAYLOAD_BYTES` | Request-body ceiling (413 above it) |
+| `RATE_LIMIT_REQUESTS` | Per-caller requests per window |
+| `RATE_LIMIT_WINDOW_SECONDS` | Rate-limit window length |
 
 ## Tests
 
@@ -149,11 +152,11 @@ npm run build
 
 ## Known limitations
 
-- Ingestion is synchronous batch; an async worker, payload-size enforcement at the edge, rate
-  limiting, and a retention job are still open.
+- Ingestion is synchronous batch; an async worker and a retention job are still open. Request-body
+  size limits and per-caller rate limiting are enforced at the edge, in-process.
 - The judge evaluator is available but uncalibrated by default; calibrate it against a labelled set
   before trusting its scores.
 - Benchmarks are synchronous; a worker-based runner is not implemented.
 - Tenant isolation is application-level; PostgreSQL RLS is planned.
-- Most list endpoints return unbounded arrays; pagination is only implemented for traces, failures,
-  and routing decisions.
+- All list endpoints are paginated (`limit`/`offset`, `{items,total,limit,offset}`); the console
+  currently renders the first page of each list.

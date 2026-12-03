@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.pagination import PageParams, fetch_page
 from app.models.entities import SLO, Budget
 from app.models.trace import AgentTrace, Span
 
@@ -46,6 +47,13 @@ async def list_slos(db: AsyncSession, tenant_id: uuid.UUID) -> list[SLO]:
         .scalars()
         .all()
     )
+
+
+async def list_slos_page(
+    db: AsyncSession, tenant_id: uuid.UUID, params: PageParams
+) -> tuple[list[SLO], int]:
+    stmt = select(SLO).where(SLO.tenant_id == tenant_id).order_by(SLO.created_at.desc())
+    return await fetch_page(db, stmt, params)
 
 
 async def slo_status(
@@ -162,6 +170,15 @@ async def list_budgets(db: AsyncSession, tenant_id: uuid.UUID) -> list[Budget]:
         .scalars()
         .all()
     )
+
+
+async def list_budgets_page(
+    db: AsyncSession, tenant_id: uuid.UUID, params: PageParams
+) -> tuple[list[Budget], int]:
+    stmt = (
+        select(Budget).where(Budget.tenant_id == tenant_id).order_by(Budget.created_at.desc())
+    )
+    return await fetch_page(db, stmt, params)
 
 
 async def budget_status(

@@ -7,9 +7,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Principal, require_admin, require_read
+from app.core.pagination import PageParams, fetch_page, page_params
 from app.db.session import get_db
 from app.models.entities import BenchmarkResult, BenchmarkRun
 from app.schemas.models import BenchmarkResultRead, BenchmarkRunCreate, BenchmarkRunRead
+from app.schemas.pagination import Page
 from app.services import benchmarking as svc
 from app.services import models as model_svc
 
@@ -43,17 +45,19 @@ async def execute_run(
         raise HTTPException(404, str(exc)) from exc
 
 
-@router.get("/runs", response_model=list[BenchmarkRunRead])
+@router.get("/runs", response_model=Page[BenchmarkRunRead])
 async def list_runs(
+    params: PageParams = Depends(page_params),
     principal: Principal = Depends(require_read),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
+    stmt = (
         select(BenchmarkRun)
         .where(BenchmarkRun.tenant_id == principal.tenant_id)
         .order_by(BenchmarkRun.created_at.desc())
     )
-    return list(result.scalars().all())
+    items, total = await fetch_page(db, stmt, params)
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)
 
 
 @router.get("/runs/{run_id}/results", response_model=list[BenchmarkResultRead])

@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Trophy,
 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, apiList } from "../lib/api";
 import { fmtDate, fmtMoney, fmtMs, fmtNumber, fmtPct, shortId } from "../lib/format";
 import {
   Badge,
@@ -76,13 +76,13 @@ export default function Benchmarks() {
 
   const { data: runs, isLoading, refetch, isFetching } = useQuery<BenchRun[]>({
     queryKey: ["bench-runs"],
-    queryFn: () => api("/benchmarks/runs"),
+    queryFn: () => apiList("/benchmarks/runs"),
   });
   const { data: datasets } = useQuery<Dataset[]>({
     queryKey: ["datasets"],
-    queryFn: () => api("/evaluations/datasets"),
+    queryFn: () => apiList("/evaluations/datasets"),
   });
-  const { data: models } = useQuery<Model[]>({ queryKey: ["models"], queryFn: () => api("/models") });
+  const { data: models } = useQuery<Model[]>({ queryKey: ["models"], queryFn: () => apiList("/models") });
   const { data: results, isFetching: resultsLoading } = useQuery<BenchResult[]>({
     queryKey: ["bench-results", selectedRun?.id],
     queryFn: () => api(`/benchmarks/runs/${selectedRun?.id}/results`),

@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, apiList } from "../lib/api";
 import { fmtDate, fmtMoney, fmtNumber, fmtPct, shortId } from "../lib/format";
 import {
   Badge,
@@ -79,16 +79,16 @@ export default function Evaluations() {
 
   const { data: datasets, isLoading, refetch, isFetching } = useQuery<Dataset[]>({
     queryKey: ["datasets"],
-    queryFn: () => api("/evaluations/datasets"),
+    queryFn: () => apiList("/evaluations/datasets"),
   });
   const { data: runs } = useQuery<EvalRun[]>({
     queryKey: ["eval-runs"],
-    queryFn: () => api("/evaluations/runs"),
+    queryFn: () => apiList("/evaluations/runs"),
   });
-  const { data: models } = useQuery<Model[]>({ queryKey: ["models"], queryFn: () => api("/models") });
+  const { data: models } = useQuery<Model[]>({ queryKey: ["models"], queryFn: () => apiList("/models") });
   const { data: results } = useQuery<EvalResult[]>({
     queryKey: ["eval-results", selected?.id],
-    queryFn: () => api(`/evaluations/runs/${selected?.id}/results`),
+    queryFn: () => apiList(`/evaluations/runs/${selected?.id}/results`),
     enabled: !!selected,
   });
 

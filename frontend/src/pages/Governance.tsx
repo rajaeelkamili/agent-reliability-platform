@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Gauge, RefreshCw, ShieldCheck, Target, Wallet } from "lucide-react";
-import { api } from "../lib/api";
+import { apiList } from "../lib/api";
 import { fmtMoney, fmtMs, fmtPct } from "../lib/format";
 import {
   Badge,
@@ -49,11 +49,11 @@ type BudgetStatus = {
 export default function Governance() {
   const { data: slos, isLoading, refetch, isFetching } = useQuery<SLOStatus[]>({
     queryKey: ["slo-status"],
-    queryFn: () => api("/slos/status"),
+    queryFn: () => apiList("/slos/status"),
   });
   const { data: budgets } = useQuery<BudgetStatus[]>({
     queryKey: ["budget-status"],
-    queryFn: () => api("/budgets/status"),
+    queryFn: () => apiList("/budgets/status"),
   });
 
   if (isLoading) return <PageSkeleton />;

@@ -11,7 +11,7 @@ import {
   Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { api } from "../lib/api";
+import { api, apiList } from "../lib/api";
 import { fmtDate, fmtMoney } from "../lib/format";
 import {
   Badge,
@@ -52,7 +52,7 @@ export default function Costs() {
   const qc = useQueryClient();
   const { data, isLoading, refetch, isFetching } = useQuery<Recommendation[]>({
     queryKey: ["cost-recs"],
-    queryFn: () => api("/costs/recommendations"),
+    queryFn: () => apiList("/costs/recommendations"),
   });
   const generate = useMutation({
     mutationFn: () => api<Recommendation[]>("/costs/recommendations/generate", { method: "POST" }),

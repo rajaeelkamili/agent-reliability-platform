@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.pagination import PageParams, fetch_page
 from app.models.entities import EvalDataset, Experiment, ExperimentEvent
 from app.services import benchmarking
 
@@ -113,6 +114,17 @@ async def list_experiments(db: AsyncSession, tenant_id: uuid.UUID) -> list[Exper
         .scalars()
         .all()
     )
+
+
+async def list_experiments_page(
+    db: AsyncSession, tenant_id: uuid.UUID, params: PageParams
+) -> tuple[list[Experiment], int]:
+    stmt = (
+        select(Experiment)
+        .where(Experiment.tenant_id == tenant_id)
+        .order_by(Experiment.created_at.desc())
+    )
+    return await fetch_page(db, stmt, params)
 
 
 async def add_event(
