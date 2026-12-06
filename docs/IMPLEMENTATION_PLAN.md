@@ -48,13 +48,14 @@ Implemented:
 Verified by tests: duplicate delivery creates no duplicate rows; a child span can arrive before its
 parent; an orphan is flagged; critical path and self time match a fixture trace.
 
-Edge protections, retention and an async run worker were added in Phase 10 (10.2 and 10.3).
-Ingestion itself is still synchronous.
+Edge protections, retention, the async run worker, and queued ingestion were added in Phase 10
+(10.2, 10.3, 10.7). Ingestion supports both synchronous and queued modes.
 
 Still open in this phase:
 
-- Queue the ingestion batch endpoint and add a measured load target (e.g. 500 spans/s sustained)
-  with a published result.
+- Sustained capacity on the reference Compose stack (for example 500 spans/s). The published
+  numbers are a single-process local baseline, not a capacity claim. See
+  [load-testing.md](load-testing.md).
 
 ## Phase 3 — Evaluation engine (core complete)
 
@@ -258,8 +259,21 @@ windows, and validation errors.
   `Idempotency-Key` can be retried. Covered by async queue/worker, failure-recording, retry and
   dead-letter tests.
 
+### 10.8 Measured load test and observability dashboard (complete)
+
+- `backend/scripts/load_test.py` is a closed-loop generator for `read`, `ingest` and `mixed` traffic
+  with JSON output and an optional error-rate gate.
+- [load-testing.md](load-testing.md) publishes the reference environment, raw runs in `docs/load/`,
+  and per-mode regression gates. The baseline is explicitly a single-process local measurement, not
+  a production capacity claim.
+- HTTP metrics now normalise resource ids to `{id}` and collapse unmatched paths to `unmatched`, so
+  label cardinality stays bounded. This also fixes labels dropping the `/api/v1` prefix under
+  FastAPI's lazy router.
+- Compose runs Prometheus and Grafana with provisioning; the **AETHER overview** dashboard charts
+  request rate by path, p95 latency, 5xx ratio, worker outcomes and duration, and process memory.
+  The worker serves its metrics on `WORKER_METRICS_PORT` (9100).
+
 ### Remaining
 
-1. Measured load test with a published target and a provisioned Grafana dashboard.
-2. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
-3. Per-tenant retention overrides and legal holds.
+1. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
+2. Per-tenant retention overrides and legal holds.

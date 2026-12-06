@@ -74,8 +74,8 @@ This table supersedes the Phase 1 snapshot above.
 | Migrations | Implemented | Alembic chain + `alembic check` in CI |
 | Async processing separation | Partial | Redis Streams worker for ingest, eval and benchmark runs with retries/dead-letter and metrics; synchronous by default |
 | Secrets/prompt redaction | Partial | Log/SDK redaction, request-body ceiling and scheduled retention; field-level redaction missing |
-| Tests | Partial | 93 backend + 17 SDK + 24 frontend unit + 3 Playwright e2e; no measured load suite |
-| Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose with worker; no provisioned Grafana dashboards |
+| Tests | Partial | 96 backend + 17 SDK + 24 frontend unit + 3 Playwright e2e; load script with a published local baseline |
+| Health/metrics/CI/compose | Implemented | Readiness, Prometheus API/worker metrics, provisioned Grafana dashboard, CI, compose with worker |
 | Seeded demo data | Implemented | Idempotent `examples/seeded_demo.py` with traces, runs, SLOs, budgets |
 | Documentation set | Implemented | Architecture, ADRs, data model, API, threat model, PRD, plan, runbooks |
 

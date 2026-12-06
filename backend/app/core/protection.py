@@ -23,6 +23,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 EXEMPT_PATHS = frozenset(
     {
         "/metrics",
+        "/metrics/",
         "/docs",
         "/openapi.json",
         "/api/v1/health",

@@ -41,6 +41,10 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 - Python SDK (`sdk/python`) with nested trace/span contexts, buffered batching, idempotent retries,
   and secret redaction.
 - Alembic migrations, readiness checks, structured JSON logs with redaction, Prometheus metrics.
+- Queued ingestion and evaluation/benchmark runs on a Redis Streams worker with retries,
+  dead-lettering, and worker metrics; synchronous execution remains the default.
+- Provisioned Prometheus + Grafana stack with the AETHER overview dashboard, plus a reproducible
+  load-test script with a published local baseline (`docs/load-testing.md`).
 - React/TypeScript console: sign-in with a scoped key, API-key lifecycle, dashboard, traces with
   waterfall, models, evaluations, benchmarks,
   routing, costs, experiments, failures, and a governance view for SLOs and budgets. Every view is
@@ -174,6 +178,7 @@ open local backend.
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
 - [Data model](docs/DATA_MODEL.md)
 - [API](docs/API.md)
+- [Load testing](docs/load-testing.md)
 - [Python SDK](docs/SDK.md)
 - [Threat model](docs/THREAT_MODEL.md)
 - ADRs: [storage](docs/adr/0001-telemetry-storage.md),

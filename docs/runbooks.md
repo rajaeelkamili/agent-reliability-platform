@@ -51,11 +51,23 @@
   budgets) are never purged.
 - Deleting a trace cascades its spans and failures.
 
+## Monitoring stack
+
+- Compose runs Prometheus (`:9090`) and Grafana (`:3000`). The Grafana admin password comes from
+  `GRAFANA_ADMIN_PASSWORD` (default `admin`; change it outside local dev).
+- The **AETHER overview** dashboard is provisioned from
+  `infra/grafana/dashboards/aether-overview.json`. It shows request rate by normalized path, p95
+  latency, 5xx ratio, worker outcomes and duration, and process memory.
+- Prometheus scrapes the API at `backend:8000/metrics` and the worker at `worker:9100/metrics`.
+- Worker alerts worth setting: any `aether_worker_jobs_total{outcome="dead_letter"}` increase, and a
+  sustained rise in `aether_worker_job_duration_seconds` p95.
+- Capacity measurements: see [load-testing.md](load-testing.md).
+
 ## Scaling notes
 
-- Ingestion is synchronous batch; evaluation and benchmark runs can be queued with
-  `ASYNC_EXECUTION=true`. Queueing ingestion itself is still open.
-- Run multiple worker replicas with distinct `WORKER_CONSUMER` names sharing the same group.
+- Ingestion and evaluation/benchmark runs are synchronous by default. Set `ASYNC_INGESTION=true`
+  and/or `ASYNC_EXECUTION=true` to queue them; scale workers with distinct `WORKER_CONSUMER` names
+  sharing the same group.
 - The SDK buffers traces and flushes at `batch_size`; tune per workload.
 - PostgreSQL partitioning is deferred (see ADR 0001); revisit at > 100M spans.
 
