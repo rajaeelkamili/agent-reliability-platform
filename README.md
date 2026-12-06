@@ -139,7 +139,29 @@ The SDK tests use `httpx.MockTransport`, so they need no server or database.
 ```bash
 cd frontend
 npm run build
+npm test
 ```
+
+Unit tests cover formatting, API/error handling, the sign-in gate and the key-management view
+(Vitest + Testing Library, no server needed).
+
+```bash
+cd frontend
+npm run test:e2e
+```
+
+Playwright drives the real console against a running API. Start the backend with
+`AUTH_REQUIRED=true` and a known bootstrap key, then point the suite at it:
+
+```bash
+export E2E_API_KEY=<bootstrap-key>      # defaults to dev-admin-key-change-me
+export E2E_API_URL=http://127.0.0.1:8000
+npm run test:e2e
+```
+
+The suite signs in, creates and revokes a key, and walks every route. It starts Vite on port 5174
+unless `E2E_BASE_URL` is set. Set `E2E_AUTH_REQUIRED=false` to skip the sign-in spec when testing an
+open local backend.
 
 ## Documentation
 

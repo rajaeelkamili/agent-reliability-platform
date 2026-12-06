@@ -229,10 +229,22 @@ windows, and validation errors.
 - Covered by `tests/test_rls.py` (read isolation, empty context, cross-tenant write rejection) and
   verified live with the API connected as `aether_app`.
 
+### 10.6 Frontend unit and end-to-end tests (complete)
+
+- Vitest with jsdom and Testing Library covers `lib/format`, `lib/api` (auth header, problem+json
+  errors, paginated unwrapping, storage helpers), the `SignIn` gate and the `Settings` key view
+  (create, secret-once panel, read-only state). 24 tests, no server needed.
+- `vitest.config.ts` is separate from the app build; `tsconfig` type-checks the test files and
+  `npm run build` still succeeds.
+- Playwright (`frontend/e2e`) signs in with a real key, creates and revokes a key, and walks all
+  eleven routes asserting headings and no uncaught page errors. The sign-in spec is skipped when
+  `E2E_AUTH_REQUIRED=false`.
+- `playwright.config.ts` starts Vite on 5174 and proxies to `E2E_API_URL`; CI gains a unit-test step
+  and an `e2e` job with PostgreSQL, a key-enforcing backend and a failure-report artifact.
+
 ### Remaining
 
 1. Queue ingestion as well, and add worker retries/dead-letter handling plus metrics.
-2. Frontend unit tests and Playwright end-to-end coverage of the main flows.
-3. Measured load test with a published target and a provisioned Grafana dashboard.
-4. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
-5. Per-tenant retention overrides and legal holds.
+2. Measured load test with a published target and a provisioned Grafana dashboard.
+3. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
+4. Per-tenant retention overrides and legal holds.
