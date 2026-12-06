@@ -102,10 +102,18 @@ planned for traces once volume requires it.
 | Method | Path | Scope | Description |
 |---|---|---|---|
 | POST | `/ingest/traces` | ingest | Idempotent batch ingest of traces and spans |
+| GET | `/ingest/batches/{batch_id}` | read | Status and result of a queued or completed batch |
 
 `Idempotency-Key` is required. A replay with the same key and payload returns the original result
 with `replay: true`; reusing a key with a different payload returns `409`. Batches above
 `MAX_INGEST_BATCH_SIZE` return `413`.
+
+With `ASYNC_INGESTION=true` the request returns `202` with `status: "queued"` and no trace results.
+The validated payload is persisted on the batch, the queue carries only its id, and a worker applies
+it. Poll `GET /ingest/batches/{batch_id}` for `queued`, `completed` or `failed` (with `error`). A
+failed batch keeps its payload for worker retries but rejects API replays with `409`; retry with a new
+key. If the queue is unavailable the API discards the batch and returns `503`, so the same key can be
+retried once Redis recovers. The default remains synchronous.
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/ingest/traces \

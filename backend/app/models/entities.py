@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -279,14 +280,22 @@ class IngestBatch(Base):
     __tablename__ = "ingest_batches"
     __table_args__ = (
         UniqueConstraint("tenant_id", "idempotency_key", name="uq_ingest_batches_tenant_key"),
+        Index("ix_ingest_batches_tenant_status", "tenant_id", "status"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     tenant_id: Mapped[uuid.UUID] = tenant_fk()
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
+    )
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="processing", nullable=False)
     result: Mapped[dict] = mapped_column(JSONB, default=dict)
+    # Persisted only while a batch waits for the worker; cleared on completion.
+    request_payload: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

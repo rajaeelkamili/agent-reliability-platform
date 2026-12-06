@@ -72,9 +72,9 @@ This table supersedes the Phase 1 snapshot above.
 | Domain models/versioned APIs | Implemented | `/api/v1`, OpenAPI snapshot, response-shape contract tests |
 | Tenancy/authz | Implemented | DB-backed scoped keys, key lifecycle, console sign-in, application filters + PostgreSQL RLS with a non-owner runtime role |
 | Migrations | Implemented | Alembic chain + `alembic check` in CI |
-| Async processing separation | Partial | Redis Streams worker for eval/benchmark runs; synchronous by default, ingestion not queued |
+| Async processing separation | Partial | Redis Streams worker for ingest, eval and benchmark runs with retries/dead-letter and metrics; synchronous by default |
 | Secrets/prompt redaction | Partial | Log/SDK redaction, request-body ceiling and scheduled retention; field-level redaction missing |
-| Tests | Partial | 89 backend + 17 SDK + 24 frontend unit + 3 Playwright e2e; no measured load suite |
+| Tests | Partial | 93 backend + 17 SDK + 24 frontend unit + 3 Playwright e2e; no measured load suite |
 | Health/metrics/CI/compose | Partial | Readiness, Prometheus, CI, compose with worker; no provisioned Grafana dashboards |
 | Seeded demo data | Implemented | Idempotent `examples/seeded_demo.py` with traces, runs, SLOs, budgets |
 | Documentation set | Implemented | Architecture, ADRs, data model, API, threat model, PRD, plan, runbooks |

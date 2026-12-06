@@ -31,8 +31,13 @@
 - Start: `python -m app.workers.worker` (Compose service `worker`).
 - Inspect the stream: `redis-cli XINFO STREAM aether:jobs` and
   `redis-cli XPENDING aether:jobs aether-workers`.
-- A failed job is left pending (not acknowledged) so it can be inspected or reclaimed. There is no
-  automatic retry/dead-letter yet; re-run the API execution or reclaim the entry manually.
+- A failed job is re-published with an incremented attempt count and acknowledged after the retry is
+  queued. After `WORKER_MAX_ATTEMPTS` it is copied to `WORKER_DEAD_LETTER_STREAM` with the error and
+  the original entry is acknowledged. Inspect with `redis-cli XRANGE aether:jobs:dead - +`.
+- Retries are at-least-once. Ingest batches and run ids are idempotent, so duplicates are safe; a
+  crash between re-publishing and acknowledging can duplicate a job.
+- Metrics: the worker serves `/metrics` on `WORKER_METRICS_PORT` (9100). Watch
+  `aether_worker_jobs_total{outcome="dead_letter"}` and job duration.
 - The worker reuses the API services, so a stuck `status=running` row means the process died mid-run;
   re-execute the run after confirming it is not still processing.
 

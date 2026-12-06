@@ -8,7 +8,8 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 > trace timelines, versioned evaluators, reproducible benchmarking, SLOs, budgets with hard-stop
 > routing, controlled experiments with approval gates and regression rollback, and a Python SDK for
 > trace ingestion, OTLP/HTTP ingestion at `/api/v1/otlp/v1/traces` (plus the SDK's
-> `AetherSpanExporter`), a Redis-backed worker for evaluation and benchmark runs, a configurable
+> `AetherSpanExporter`), a Redis-backed worker for ingestion, evaluation and benchmark runs with
+> retries and a dead-letter stream, a configurable
 > retention job, PostgreSQL row-level security with a non-owner runtime role, and a full React
 > console covering every domain. Synchronous execution remains the default. See
 > [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Simulations are labelled; no
@@ -106,6 +107,8 @@ See `backend/.env.example`. Important settings:
 | `RATE_LIMIT_REQUESTS` | Per-caller requests per window |
 | `RATE_LIMIT_WINDOW_SECONDS` | Rate-limit window length |
 | `ASYNC_EXECUTION` | Queue evaluation/benchmark runs instead of running in the request |
+| `ASYNC_INGESTION` | Queue batch ingestion behind the worker (payload stored in PostgreSQL) |
+| `WORKER_MAX_ATTEMPTS` | Attempts before a failed job goes to the dead-letter stream |
 | `RETENTION_ENABLED` | Gate the scheduled retention job |
 | `RETENTION_*_DAYS` | Per-table retention windows (non-positive keeps forever) |
 
@@ -181,8 +184,9 @@ open local backend.
 
 ## Known limitations
 
-- Ingestion is synchronous batch. Evaluation and benchmark runs can be queued to the worker with
-  `ASYNC_EXECUTION=true`; ingestion itself is not queued yet.
+- Ingestion and evaluation/benchmark runs are synchronous by default. Set `ASYNC_INGESTION=true` or
+  `ASYNC_EXECUTION=true` to queue them. Queued ingestion keeps the request payload in PostgreSQL;
+  retries are at-least-once and dead-lettered after `WORKER_MAX_ATTEMPTS`.
 - Retention is configured globally (`RETENTION_*`) and applied per tenant by the scheduled job or
   the admin endpoint; per-tenant overrides and legal holds are not implemented.
 - The judge evaluator is available but uncalibrated by default; calibrate it against a labelled set

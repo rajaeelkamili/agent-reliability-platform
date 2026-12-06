@@ -56,3 +56,4 @@ class IngestBatchResponse(BaseModel):
     traces: list[IngestTraceResult]
     spans_accepted: int
     spans_updated: int
+    error: str | None = None

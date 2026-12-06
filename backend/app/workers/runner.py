@@ -4,8 +4,8 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services import benchmarking, evaluation
-from app.workers.queue import JOB_BENCHMARK, JOB_EVALUATE
+from app.services import benchmarking, evaluation, ingestion
+from app.workers.queue import JOB_BENCHMARK, JOB_EVALUATE, JOB_INGEST
 
 
 async def process_job(
@@ -20,5 +20,8 @@ async def process_job(
         return
     if kind == JOB_BENCHMARK:
         await benchmarking.run_benchmark(db, tenant_id, run_id)
+        return
+    if kind == JOB_INGEST:
+        await ingestion.process_batch(db, tenant_id, run_id)
         return
     raise ValueError(f"unknown job kind: {kind}")

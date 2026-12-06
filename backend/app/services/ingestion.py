@@ -4,7 +4,7 @@ import hashlib
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -167,15 +167,24 @@ async def _upsert_trace(
     return trace, created, spans_created, spans_updated
 
 
-async def ingest_batch(
-    db: AsyncSession,
-    tenant_id: uuid.UUID,
-    project_id: uuid.UUID | None,
-    idempotency_key: str,
-    payload: IngestBatchRequest,
-) -> tuple[IngestBatchResponse, bool]:
-    request_hash = _request_hash(payload)
-    existing = (
+def _batch_response(batch: IngestBatch, *, replay: bool) -> IngestBatchResponse:
+    if batch.status == "completed" and batch.result:
+        return IngestBatchResponse(**{**batch.result, "replay": replay})
+    return IngestBatchResponse(
+        batch_id=str(batch.id),
+        status=batch.status,
+        replay=replay,
+        traces=[],
+        spans_accepted=0,
+        spans_updated=0,
+        error=batch.error,
+    )
+
+
+async def _find_batch(
+    db: AsyncSession, tenant_id: uuid.UUID, idempotency_key: str
+) -> IngestBatch | None:
+    return (
         await db.execute(
             select(IngestBatch).where(
                 IngestBatch.tenant_id == tenant_id,
@@ -183,54 +192,114 @@ async def ingest_batch(
             )
         )
     ).scalar_one_or_none()
-    if existing is not None:
-        if existing.request_hash != request_hash:
-            raise IdempotencyConflict(
-                "Idempotency-Key was already used with a different payload"
-            )
-        if existing.status != "completed" or not existing.result:
-            raise IdempotencyConflict(
-                "A request with this Idempotency-Key is still being processed"
-            )
-        return IngestBatchResponse(**{**existing.result, "replay": True}), True
+
+
+async def _replay_or_conflict(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    idempotency_key: str,
+    request_hash: str,
+    *,
+    queued: bool,
+) -> IngestBatchResponse | None:
+    """Return a replay for an existing key, or raise on an incompatible one."""
+    existing = await _find_batch(db, tenant_id, idempotency_key)
+    if existing is None:
+        return None
+    if existing.request_hash != request_hash:
+        raise IdempotencyConflict("Idempotency-Key was already used with a different payload")
+    if existing.status == "failed":
+        raise IdempotencyConflict(
+            "The previous attempt with this Idempotency-Key failed; retry with a new key"
+        )
+    if not queued and existing.status != "completed":
+        raise IdempotencyConflict("A request with this Idempotency-Key is still being processed")
+    return _batch_response(existing, replay=True)
+
+
+async def submit_batch(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID | None,
+    idempotency_key: str,
+    payload: IngestBatchRequest,
+    *,
+    queued: bool,
+) -> tuple[IngestBatchResponse, bool]:
+    """Create a batch and either process it now or leave it for the worker.
+
+    For queued batches the validated payload is persisted on the row, so the
+    Redis message carries only the batch id. The caller enqueues after this
+    returns; `discard_batch` compensates if the queue is unavailable.
+    """
+    request_hash = _request_hash(payload)
+    replay = await _replay_or_conflict(
+        db, tenant_id, idempotency_key, request_hash, queued=queued
+    )
+    if replay is not None:
+        return replay, True
 
     batch = IngestBatch(
         tenant_id=tenant_id,
+        project_id=project_id,
         idempotency_key=idempotency_key,
         request_hash=request_hash,
-        status="processing",
+        status="queued" if queued else "processing",
         result={},
+        request_payload=payload.model_dump(mode="json") if queued else None,
     )
     db.add(batch)
     try:
         await db.flush()
-    except IntegrityError as exc:
+    except IntegrityError:
+        # A concurrent request with the same key won the insert race.
         await db.rollback()
-        existing = (
-            await db.execute(
-                select(IngestBatch).where(
-                    IngestBatch.tenant_id == tenant_id,
-                    IngestBatch.idempotency_key == idempotency_key,
-                )
-            )
-        ).scalar_one_or_none()
-        if existing is None or existing.request_hash != request_hash:
-            raise IdempotencyConflict(
-                "Idempotency-Key was already used with a different payload"
-            ) from exc
-        if existing.status != "completed" or not existing.result:
-            raise IdempotencyConflict(
-                "A request with this Idempotency-Key is still being processed"
-            ) from exc
-        return IngestBatchResponse(**{**existing.result, "replay": True}), True
+        replay = await _replay_or_conflict(
+            db, tenant_id, idempotency_key, request_hash, queued=queued
+        )
+        if replay is None:
+            raise
+        return replay, True
 
-    results: list[IngestTraceResult] = []
-    total_created = 0
-    total_updated = 0
+    if not queued:
+        return await process_batch(db, tenant_id, batch.id, payload), False
+
+    await db.commit()
+    return _batch_response(batch, replay=False), False
+
+
+async def process_batch(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    payload: IngestBatchRequest | None = None,
+) -> IngestBatchResponse:
+    """Apply one batch. Safe to call again for the same batch id."""
+    batch = (
+        await db.execute(
+            select(IngestBatch)
+            .where(IngestBatch.id == batch_id, IngestBatch.tenant_id == tenant_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if batch is None:
+        raise LookupError(f"ingest batch {batch_id} not found")
+    if batch.status == "completed" and batch.result:
+        return IngestBatchResponse(**{**batch.result, "replay": True})
+
+    if payload is None:
+        if not batch.request_payload:
+            raise ValueError("ingest batch has no stored payload")
+        payload = IngestBatchRequest.model_validate(batch.request_payload)
+
+    batch.attempts = (batch.attempts or 0) + 1
     try:
+        results: list[IngestTraceResult] = []
+        total_created = 0
+        total_updated = 0
         for trace_payload in payload.traces:
             trace, created, spans_created, spans_updated = await _upsert_trace(
-                db, tenant_id, project_id, trace_payload
+                db, tenant_id, batch.project_id, trace_payload
             )
             total_created += spans_created
             total_updated += spans_updated
@@ -252,9 +321,72 @@ async def ingest_batch(
         )
         batch.status = "completed"
         batch.result = response.model_dump(mode="json")
+        batch.request_payload = None
+        batch.error = None
         await db.commit()
-    except Exception:
+    except Exception as exc:
         await db.rollback()
+        await _record_failure(db, tenant_id, batch_id, exc)
         raise
 
-    return response, False
+    return response
+
+
+async def _record_failure(
+    db: AsyncSession, tenant_id: uuid.UUID, batch_id: uuid.UUID, exc: Exception
+) -> None:
+    """Best-effort failure record; the original exception is re-raised by callers."""
+    try:
+        batch = (
+            await db.execute(
+                select(IngestBatch).where(
+                    IngestBatch.id == batch_id, IngestBatch.tenant_id == tenant_id
+                )
+            )
+        ).scalar_one_or_none()
+        if batch is None:
+            return
+        batch.status = "failed"
+        batch.error = str(exc)[:500]
+        await db.commit()
+    except Exception:  # pragma: no cover - the connection itself is broken
+        await db.rollback()
+
+
+async def discard_batch(db: AsyncSession, tenant_id: uuid.UUID, batch_id: uuid.UUID) -> None:
+    """Remove a queued batch whose job could not be published."""
+    await db.execute(
+        delete(IngestBatch).where(
+            IngestBatch.id == batch_id, IngestBatch.tenant_id == tenant_id
+        )
+    )
+    await db.commit()
+
+
+async def get_batch(
+    db: AsyncSession, tenant_id: uuid.UUID, batch_id: uuid.UUID
+) -> IngestBatchResponse | None:
+    batch = (
+        await db.execute(
+            select(IngestBatch).where(
+                IngestBatch.id == batch_id, IngestBatch.tenant_id == tenant_id
+            )
+        )
+    ).scalar_one_or_none()
+    if batch is None:
+        return None
+    return _batch_response(batch, replay=False)
+
+
+async def ingest_batch(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID | None,
+    idempotency_key: str,
+    payload: IngestBatchRequest,
+) -> tuple[IngestBatchResponse, bool]:
+    """Synchronous ingestion, used by OTLP and when async ingestion is off."""
+    return await submit_batch(
+        db, tenant_id, project_id, idempotency_key, payload, queued=False
+    )
+

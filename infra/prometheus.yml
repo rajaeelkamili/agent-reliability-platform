@@ -6,3 +6,7 @@ scrape_configs:
     static_configs:
       - targets: ["backend:8000"]
     metrics_path: /metrics
+  - job_name: "arp-worker"
+    static_configs:
+      - targets: ["worker:9100"]
+    metrics_path: /metrics

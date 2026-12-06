@@ -67,11 +67,19 @@ class Settings(BaseSettings):
 
     # Worker. Synchronous execution keeps the v1 contract; enable to queue runs.
     async_execution: bool = False
+    # Queue batch ingestion too. Ingestion jobs carry only the batch id; the
+    # request payload is persisted on `ingest_batches` for the worker to replay.
+    async_ingestion: bool = False
     worker_stream: str = "aether:jobs"
     worker_group: str = "aether-workers"
     worker_consumer: str = "worker-1"
     worker_block_ms: int = 5000
     worker_batch_size: int = 10
+    worker_max_attempts: int = 3
+    worker_retry_backoff_ms: int = 250
+    worker_dead_letter_stream: str = "aether:jobs:dead"
+    worker_dead_letter_maxlen: int = 1000
+    worker_metrics_port: int = 9100
 
     cors_origins: str = "*"
 

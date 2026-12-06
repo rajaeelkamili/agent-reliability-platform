@@ -46,6 +46,7 @@ services:
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
       ASYNC_EXECUTION: ${ASYNC_EXECUTION:-false}
+      ASYNC_INGESTION: ${ASYNC_INGESTION:-false}
       RETENTION_ENABLED: ${RETENTION_ENABLED:-false}
     ports:
       - "8000:8000"
@@ -82,14 +83,20 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       ASYNC_EXECUTION: ${ASYNC_EXECUTION:-false}
+      ASYNC_INGESTION: ${ASYNC_INGESTION:-false}
       WORKER_STREAM: ${WORKER_STREAM:-aether:jobs}
       WORKER_GROUP: ${WORKER_GROUP:-aether-workers}
+      WORKER_MAX_ATTEMPTS: ${WORKER_MAX_ATTEMPTS:-3}
+      WORKER_DEAD_LETTER_STREAM: ${WORKER_DEAD_LETTER_STREAM:-aether:jobs:dead}
+      WORKER_METRICS_PORT: ${WORKER_METRICS_PORT:-9100}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+    expose:
+      - "9100"
     restart: unless-stopped
 
   frontend:

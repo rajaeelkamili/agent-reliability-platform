@@ -242,9 +242,24 @@ windows, and validation errors.
 - `playwright.config.ts` starts Vite on 5174 and proxies to `E2E_API_URL`; CI gains a unit-test step
   and an `e2e` job with PostgreSQL, a key-enforcing backend and a failure-report artifact.
 
+### 10.7 Queued ingestion and worker delivery (complete)
+
+- `ASYNC_INGESTION=true` makes `POST /ingest/traces` persist the validated payload on the batch and
+  enqueue only its id; the response is `202` with `status=queued`.
+- `GET /ingest/batches/{id}` reports `queued`, `completed` or `failed` (with `error`), scoped to the
+  caller's tenant. Replays while queued return the queue state without enqueueing twice.
+- The worker handles `ingest_batch` with the same `process_batch` used synchronously. Batches lock
+  their row, record `attempts`, clear the payload on completion and retain it for retries.
+- Failed deliveries are re-published with an incremented attempt count; after `WORKER_MAX_ATTEMPTS`
+  they are copied to `WORKER_DEAD_LETTER_STREAM` and acknowledged. `aether_worker_jobs_total` and
+  `aether_worker_job_duration_seconds` expose outcomes and latency; the worker serves them on
+  `WORKER_METRICS_PORT` (9100) and Prometheus scrapes it directly.
+- If Redis is unavailable at submit time the API discards the batch and returns `503`, so the same
+  `Idempotency-Key` can be retried. Covered by async queue/worker, failure-recording, retry and
+  dead-letter tests.
+
 ### Remaining
 
-1. Queue ingestion as well, and add worker retries/dead-letter handling plus metrics.
-2. Measured load test with a published target and a provisioned Grafana dashboard.
-3. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
-4. Per-tenant retention overrides and legal holds.
+1. Measured load test with a published target and a provisioned Grafana dashboard.
+2. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
+3. Per-tenant retention overrides and legal holds.
