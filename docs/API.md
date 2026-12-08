@@ -70,8 +70,9 @@ planned for traces once volume requires it.
 - Request bodies larger than `MAX_PAYLOAD_BYTES` (default 2,000,000 bytes) are rejected with `413`.
 - Callers are rate limited per API key (falling back to client host) to
   `RATE_LIMIT_REQUESTS` per `RATE_LIMIT_WINDOW_SECONDS` (default 300 per 60s) and receive `429`
-  with a `Retry-After` header. Health and metrics endpoints are exempt. The counter is in-process;
-  a multi-replica deployment needs a shared store (planned).
+  with a `Retry-After` header. Health and metrics endpoints are exempt. Counters are shared
+  through Redis (`RATE_LIMIT_REDIS_ENABLED`, default on) so replicas enforce one budget; if Redis
+  is unreachable the API falls back to a local counter instead of failing requests.
 
 
 ## Endpoints

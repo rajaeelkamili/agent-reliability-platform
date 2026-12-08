@@ -2,8 +2,13 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from redis.exceptions import RedisError
 
-from app.core.protection import BodySizeLimitMiddleware, RateLimitMiddleware
+from app.core.protection import (
+    BodySizeLimitMiddleware,
+    RateLimitMiddleware,
+    RedisRateLimiter,
+)
 
 
 def _client(middleware, **kwargs) -> TestClient:
@@ -63,6 +68,66 @@ def test_rate_limit_can_be_disabled():
     )
     for _ in range(5):
         assert client.get("/ping").status_code == 200
+
+
+class _FakeRedis:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.count = 0
+
+    async def eval(self, script: str, numkeys: int, key: str, window: int):
+        self.calls.append(key)
+        self.count += 1
+        return [self.count, max(0, window - self.count)]
+
+    async def aclose(self) -> None:  # pragma: no cover - parity with redis-py
+        return None
+
+
+def test_redis_rate_limiter_shares_one_budget_across_middlewares():
+    fake = _FakeRedis()
+    shared = RedisRateLimiter(fake, requests=2, window_seconds=60)
+
+    first = _client(
+        RateLimitMiddleware,
+        enabled=True,
+        requests=2,
+        window_seconds=60,
+        shared_limiter=shared,
+    )
+    second = _client(
+        RateLimitMiddleware,
+        enabled=True,
+        requests=2,
+        window_seconds=60,
+        shared_limiter=shared,
+    )
+
+    assert first.get("/ping", headers={"X-API-Key": "shared"}).status_code == 200
+    assert second.get("/ping", headers={"X-API-Key": "shared"}).status_code == 200
+
+    blocked = first.get("/ping", headers={"X-API-Key": "shared"})
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) >= 1
+    assert len(fake.calls) == 3
+    assert all(call.startswith("aether:ratelimit:key:") for call in fake.calls)
+
+
+class _BrokenLimiter:
+    async def check(self, identity: str):
+        raise RedisError("connection refused")
+
+
+def test_rate_limit_falls_back_to_local_when_redis_fails():
+    client = _client(
+        RateLimitMiddleware,
+        enabled=True,
+        requests=1,
+        window_seconds=60,
+        shared_limiter=_BrokenLimiter(),
+    )
+    assert client.get("/ping", headers={"X-API-Key": "fallback"}).status_code == 200
+    assert client.get("/ping", headers={"X-API-Key": "fallback"}).status_code == 429
 
 
 def test_body_size_limit_rejects_declared_oversized_body():

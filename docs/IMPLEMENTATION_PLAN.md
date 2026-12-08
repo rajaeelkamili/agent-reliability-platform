@@ -195,10 +195,13 @@ shared `Pagination` component shows the visible range, current page, and disable
 
 - `RateLimitMiddleware`: per-caller fixed window keyed by a SHA-256 of the API key (falling back to
   client host), `429` with `Retry-After`, health/metrics exempt.
+- The window is enforced through Redis (`INCR`+`EXPIRE` in one Lua script) so replicas share a
+  single budget. If Redis is unreachable the middleware logs once and falls back to a local counter
+  instead of failing requests.
 - `BodySizeLimitMiddleware`: `Content-Length` fast path plus streamed byte counting, `413` above
   `MAX_PAYLOAD_BYTES`.
-- Both are pure ASGI in `app/core/protection.py` and covered by `tests/test_protection.py`.
-- The rate-limit counter is in-process; a shared store is required for multi-replica deployments.
+- Both are pure ASGI in `app/core/protection.py` and covered by `tests/test_protection.py`
+  (in-process budget, shared Redis budget, fallback, disabled mode, body limits).
 
 ### 10.3 Worker and retention (complete)
 
@@ -323,4 +326,4 @@ shared `Pagination` component shows the visible range, current page, and disable
 
 ### Remaining
 
-- A shared Redis rate-limit store (currently in-process per replica).
+None in the current Phase 10 scope.

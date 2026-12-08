@@ -60,21 +60,23 @@ This table supersedes the Phase 1 snapshot above.
 | Batch/async ingestion | Partial | Batch endpoint, idempotency, OTLP/JSON, edge limits; eval/benchmark worker exists, ingestion queue does not |
 | Trace reconstruction | Implemented | Timeline API with self-time/critical path; console waterfall view |
 | OTLP ingestion | Implemented | OTLP/HTTP JSON at `/api/v1/otlp/v1/traces`; protobuf returns 415 |
-| Evaluation | Partial | exact/contains/token-F1/judge; groundedness/retrieval/safety missing; judge uncalibrated |
+| Evaluation | Implemented | exact/contains/token-F1/judge plus groundedness/retrieval/safety; judges require calibration before scoring |
 | Evaluator versioning/uncertainty | Implemented | Versions, hashes, per-item results, seeded bootstrap CIs |
 | Reproducible benchmarking | Implemented | Dataset hashes, trials, CIs, p50/p95/p99, simulation flag |
+| Dataset versions | Implemented | Immutable per-dataset snapshots pinned by each eval run; RLS, SELECT/INSERT-only grants |
 | Intelligent routing | Partial | Measured quality, evidence, hard budgets; no fallback chain or availability probe |
 | Root-cause analysis | Partial | Trace/tenant hypotheses with evidence; no deployment correlation |
 | Controlled experiments | Partial | Canary, shadow, regression rollback, approval trail; no sequential A/B |
 | Budget governance | Implemented | Budgets, status, alerts, hard-stop routing enforcement |
 | Reliability analytics/SLOs | Partial | SLOs with burn/breach evidence and ranked RCA |
-| Console | Implemented | Eleven views including sign-in and API-key management; real API data only |
+| Console | Implemented | Eleven views including sign-in and API-key management, server/client pagination, audit trail and retention controls; real API data only |
+| Audit and retention | Implemented | Append-only `audit_events`, per-tenant retention overrides and legal holds, scheduled and manual runs |
 | Domain models/versioned APIs | Implemented | `/api/v1`, OpenAPI snapshot, response-shape contract tests |
 | Tenancy/authz | Implemented | DB-backed scoped keys, key lifecycle, console sign-in, application filters + PostgreSQL RLS with a non-owner runtime role |
 | Migrations | Implemented | Alembic chain + `alembic check` in CI |
 | Async processing separation | Partial | Redis Streams worker for ingest, eval and benchmark runs with retries/dead-letter and metrics; synchronous by default |
 | Secrets/prompt redaction | Partial | Log/SDK redaction, request-body ceiling and scheduled retention; field-level redaction missing |
-| Tests | Partial | 96 backend + 17 SDK + 24 frontend unit + 3 Playwright e2e; load script with a published local baseline |
+| Tests | Partial | 125 backend + 17 SDK + 29 frontend unit + 3 Playwright e2e; load script with a published local baseline |
 | Health/metrics/CI/compose | Implemented | Readiness, Prometheus API/worker metrics, provisioned Grafana dashboard, CI, compose with worker |
 | Seeded demo data | Implemented | Idempotent `examples/seeded_demo.py` with traces, runs, SLOs, budgets |
 | Documentation set | Implemented | Architecture, ADRs, data model, API, threat model, PRD, plan, runbooks |
@@ -94,4 +96,5 @@ additive: new tables, workers, evaluators, and console views.
 3. RLS depends on the runtime connecting as a non-owner role; an owner/superuser `DATABASE_APP_URL`
    bypasses it and leaves only application filters.
 4. The dev bootstrap key is a known secret if the compose defaults are deployed unchanged.
-5. Rate limiting is in-process per replica; a shared store is needed for a multi-replica deployment.
+5. Rate limiting is shared through Redis with a local fallback; when Redis is down, budgets are
+   enforced per replica until it recovers.

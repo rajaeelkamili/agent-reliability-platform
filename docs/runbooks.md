@@ -76,6 +76,9 @@
   sharing the same group.
 - The SDK buffers traces and flushes at `batch_size`; tune per workload.
 - PostgreSQL partitioning is deferred (see ADR 0001); revisit at > 100M spans.
+- Rate limits are shared through Redis (`RATE_LIMIT_REDIS_*`). A log line
+  `shared rate limiter unavailable; falling back to local counter` means Redis is unreachable and
+  each replica is enforcing its own budget until it recovers; check `REDIS_URL` and Redis health.
 
 ## Disaster recovery
 

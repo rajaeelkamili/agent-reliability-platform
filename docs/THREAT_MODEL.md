@@ -58,7 +58,8 @@
 1. RLS is only enforced when `DATABASE_APP_URL` uses a non-owner, non-superuser role. The default
    local `DATABASE_URL` owner bypasses it; Compose provisions `aether_app` for this purpose.
 2. The compose bootstrap key is a known default; it must be changed before any shared deployment.
-3. Rate limiting is in-process per replica; a shared store is needed at scale.
+3. Rate limiting is shared through Redis; if Redis is unavailable the API falls back to a local
+   per-replica counter, so budgets become approximate until it recovers.
 4. No encryption-at-rest configuration beyond the database provider's defaults.
 5. No audit log yet for routing/experiment/budget changes.
 6. The console stores a key in `localStorage`; XSS would expose it. A same-site BFF or short-lived

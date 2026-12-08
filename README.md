@@ -11,8 +11,9 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 > `AetherSpanExporter`), a Redis-backed worker for ingestion, evaluation and benchmark runs with
 > retries and a dead-letter stream, a configurable
 > retention job with per-tenant overrides and legal holds, an append-only audit trail,
+> immutable dataset versions pinned per evaluation run, a Redis-shared rate limiter,
 > PostgreSQL row-level security with a non-owner runtime role, and a full React
-> console covering every domain. Synchronous execution remains the default. See
+> console with server and client pagination. Synchronous execution remains the default. See
 > [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Simulations are labelled; no
 > performance numbers are fabricated.
 
@@ -112,6 +113,7 @@ See `backend/.env.example`. Important settings:
 | `MAX_PAYLOAD_BYTES` | Request-body ceiling (413 above it) |
 | `RATE_LIMIT_REQUESTS` | Per-caller requests per window |
 | `RATE_LIMIT_WINDOW_SECONDS` | Rate-limit window length |
+| `RATE_LIMIT_REDIS_ENABLED` | Share rate-limit counters across replicas through Redis |
 | `ASYNC_EXECUTION` | Queue evaluation/benchmark runs instead of running in the request |
 | `ASYNC_INGESTION` | Queue batch ingestion behind the worker (payload stored in PostgreSQL) |
 | `WORKER_MAX_ATTEMPTS` | Attempts before a failed job goes to the dead-letter stream |

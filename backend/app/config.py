@@ -49,10 +49,14 @@ class Settings(BaseSettings):
     max_payload_bytes: int = 2_000_000
 
     # Edge protections. Rate limiting is per caller (API key, else client host) and
-    # in-process; use a shared store when running multiple replicas.
+    # shared through Redis so replicas enforce one budget; it falls back to a local
+    # counter if Redis is unavailable.
     rate_limit_enabled: bool = True
     rate_limit_requests: int = 300
     rate_limit_window_seconds: int = 60
+    rate_limit_redis_enabled: bool = True
+    rate_limit_redis_prefix: str = "aether:ratelimit"
+    rate_limit_redis_timeout_seconds: float = 1.0
 
     # Retention. Operated by the scheduled job (`python -m app.jobs.retention`) and the
     # admin endpoint. A non-positive window keeps that table forever.
