@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { api, apiList } from "../lib/api";
 import { fmtDate, fmtPct, shortId } from "../lib/format";
+import { useClientPagination } from "../lib/pagination";
+import { Pagination } from "../components/Pagination";
 import {
   Badge,
   Button,
@@ -136,9 +138,11 @@ export default function Experiments() {
     },
   });
 
+  const experiments = data ?? [];
+  const paged = useClientPagination(experiments, 8, experiments.length);
+
   if (isLoading) return <PageSkeleton />;
 
-  const experiments = data ?? [];
   const running = experiments.filter((e) => e.status === "running").length;
   const completed = experiments.filter((e) => e.status === "completed").length;
   const promoted = experiments.filter((e) => e.evidence?.outcome === "promoted").length;
@@ -190,7 +194,7 @@ export default function Experiments() {
         />
       ) : (
         <div className="grid gap-5 xl:grid-cols-2">
-          {experiments.map((experiment) => {
+          {paged.items.map((experiment) => {
             const evidence = experiment.evidence;
             const delta = evidence?.delta;
             const deltaTone =
@@ -299,6 +303,17 @@ export default function Experiments() {
             );
           })}
         </div>
+      )}
+
+      {experiments.length > 0 && (
+        <Pagination
+          page={paged.page}
+          pageSize={paged.pageSize}
+          total={paged.total}
+          onPage={paged.setPage}
+          label="experiments"
+          className="rounded-xl border border-line bg-white"
+        />
       )}
 
       <Drawer

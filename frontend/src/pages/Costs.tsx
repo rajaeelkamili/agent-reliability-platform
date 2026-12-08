@@ -13,6 +13,8 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { api, apiList } from "../lib/api";
 import { fmtDate, fmtMoney } from "../lib/format";
+import { useClientPagination } from "../lib/pagination";
+import { Pagination } from "../components/Pagination";
 import {
   Badge,
   Button,
@@ -59,9 +61,11 @@ export default function Costs() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["cost-recs"] }),
   });
 
+  const recommendations = data ?? [];
+  const paged = useClientPagination(recommendations, 6, recommendations.length);
+
   if (isLoading) return <PageSkeleton />;
 
-  const recommendations = data ?? [];
   const totalSavings = recommendations.reduce((sum, rec) => sum + rec.estimated_savings_usd, 0);
   const open = recommendations.filter((rec) => rec.status === "open" || rec.status === "proposed").length;
   const applied = recommendations.filter((rec) => rec.status === "applied").length;
@@ -126,7 +130,7 @@ export default function Costs() {
         />
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
-          {recommendations.map((rec) => {
+          {paged.items.map((rec) => {
             const Icon = categoryIcon(rec.category);
             return (
               <Card key={rec.id} className="p-5">
@@ -154,6 +158,16 @@ export default function Costs() {
             );
           })}
         </div>
+      )}
+      {recommendations.length > 0 && (
+        <Pagination
+          page={paged.page}
+          pageSize={paged.pageSize}
+          total={paged.total}
+          onPage={paged.setPage}
+          label="recommendations"
+          className="rounded-xl border border-line bg-white"
+        />
       )}
     </div>
   );

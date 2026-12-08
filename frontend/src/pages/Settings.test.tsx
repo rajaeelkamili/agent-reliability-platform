@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Settings from "./Settings";
-import { api, apiList } from "../lib/api";
+import { api } from "../lib/api";
 
 vi.mock("../lib/api", () => ({
   api: vi.fn(),
@@ -75,10 +75,16 @@ const retentionPolicy = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
+function page<T>(items: T[], total = items.length, limit = 10, offset = 0) {
+  return { items, total, limit, offset };
+}
+
 function apiHandler(overrides: Record<string, unknown> = {}) {
   return (async (path: string) => {
     if (path === "/auth/me") return principal;
     if (path === "/admin/retention") return retentionPolicy;
+    if (path.startsWith("/auth/keys?")) return page([existingKey], 1);
+    if (path.startsWith("/audit?")) return page([]);
     if (path in overrides) return overrides[path];
     throw new Error(`unexpected request to ${path}`);
   }) as typeof api;
@@ -97,10 +103,6 @@ function renderSettings() {
 
 describe("Settings", () => {
   beforeEach(() => {
-    vi.mocked(apiList).mockImplementation((async (path: string) => {
-      if (path.startsWith("/audit")) return [];
-      return [existingKey];
-    }) as typeof apiList);
     vi.mocked(api).mockImplementation(apiHandler());
   });
 
@@ -112,7 +114,7 @@ describe("Settings", () => {
     expect(await screen.findByText("ci-runner")).toBeInTheDocument();
     expect(screen.getByText("aeth_existing…")).toBeInTheDocument();
     expect(screen.getAllByText("admin").length).toBeGreaterThan(0);
-    expect(apiList).toHaveBeenCalledWith("/auth/keys?limit=100");
+    expect(api).toHaveBeenCalledWith("/auth/keys?limit=10&offset=0");
   });
 
   it("creates a key with the selected scopes and shows the secret once", async () => {
@@ -153,23 +155,28 @@ describe("Settings", () => {
   });
 
   it("renders recent audit events", async () => {
-    vi.mocked(apiList).mockImplementation((async (path: string) => {
-      if (path.startsWith("/audit")) {
-        return [
-          {
-            id: "e1",
-            actor: "api_key:k1",
-            actor_key_id: "k1",
-            action: "retention.run",
-            resource_type: "retention_policy",
-            resource_id: "r1",
-            metadata: { dry_run: false },
-            created_at: "2026-01-02T00:00:00Z",
-          },
-        ];
-      }
-      return [existingKey];
-    }) as typeof apiList);
+    vi.mocked(api).mockImplementation(
+      (async (path: string) => {
+        if (path === "/auth/me") return principal;
+        if (path === "/admin/retention") return retentionPolicy;
+        if (path.startsWith("/auth/keys?")) return page([existingKey], 1);
+        if (path.startsWith("/audit?")) {
+          return page([
+            {
+              id: "e1",
+              actor: "api_key:k1",
+              actor_key_id: "k1",
+              action: "retention.run",
+              resource_type: "retention_policy",
+              resource_id: "r1",
+              metadata: { dry_run: false },
+              created_at: "2026-01-02T00:00:00Z",
+            },
+          ]);
+        }
+        throw new Error(`unexpected request to ${path}`);
+      }) as typeof api,
+    );
 
     renderSettings();
 
@@ -191,7 +198,9 @@ describe("Settings", () => {
 
     expect(await screen.findByText("Read-only session")).toBeInTheDocument();
     expect(screen.queryByText("Create a key")).not.toBeInTheDocument();
-    expect(apiList).not.toHaveBeenCalledWith("/auth/keys?limit=100");
+    expect(api).not.toHaveBeenCalledWith(
+      expect.stringContaining("/auth/keys?"),
+    );
   });
 
   it("saves a retention override and keeps unmentioned windows inherited", async () => {

@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { api, apiList } from "../lib/api";
 import { fmtDate, fmtMoney, fmtNumber, fmtPct, shortId } from "../lib/format";
+import { usePagedQuery } from "../lib/pagination";
+import { Pagination } from "../components/Pagination";
 import {
   Badge,
   Button,
@@ -127,10 +129,7 @@ export default function Evaluations() {
     queryKey: ["datasets"],
     queryFn: () => apiList("/evaluations/datasets"),
   });
-  const { data: runs } = useQuery<EvalRun[]>({
-    queryKey: ["eval-runs"],
-    queryFn: () => apiList("/evaluations/runs"),
-  });
+  const runs = usePagedQuery<EvalRun>(["eval-runs"], "/evaluations/runs", 10);
   const { data: models } = useQuery<Model[]>({ queryKey: ["models"], queryFn: () => apiList("/models") });
   const { data: results } = useQuery<EvalResult[]>({
     queryKey: ["eval-results", selected?.id],
@@ -209,7 +208,7 @@ export default function Evaluations() {
   if (isLoading) return <PageSkeleton />;
 
   const datasetList = datasets ?? [];
-  const runList = runs ?? [];
+  const runList = runs.data?.items ?? [];
   const effectiveDataset = datasetId || datasetList[0]?.id || "";
   const selectedDataset = datasetList.find((d) => d.id === effectiveDataset);
 
@@ -517,7 +516,7 @@ export default function Evaluations() {
       <Card className="overflow-hidden">
         <CardHeader
           title="Runs"
-          description={`${runList.length} evaluation runs`}
+          description={`${runs.total} evaluation runs`}
           action={<Badge tone="neutral">seeded bootstrap · 1000 resamples</Badge>}
           className="pb-4"
         />
@@ -575,6 +574,15 @@ export default function Evaluations() {
             })}
           </tbody>
         </Table>
+        {runList.length > 0 && (
+          <Pagination
+            page={runs.page}
+            pageSize={runs.pageSize}
+            total={runs.total}
+            onPage={runs.setPage}
+            label="runs"
+          />
+        )}
         {runList.length === 0 && (
           <div className="p-5">
             <EmptyState

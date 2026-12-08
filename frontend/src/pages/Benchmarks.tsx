@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { api, apiList } from "../lib/api";
 import { fmtDate, fmtMoney, fmtMs, fmtNumber, fmtPct, shortId } from "../lib/format";
+import { usePagedQuery } from "../lib/pagination";
+import { Pagination } from "../components/Pagination";
 import {
   Badge,
   Button,
@@ -74,10 +76,8 @@ export default function Benchmarks() {
   const [chosen, setChosen] = useState<string[]>([]);
   const [selectedRun, setSelectedRun] = useState<BenchRun | null>(null);
 
-  const { data: runs, isLoading, refetch, isFetching } = useQuery<BenchRun[]>({
-    queryKey: ["bench-runs"],
-    queryFn: () => apiList("/benchmarks/runs"),
-  });
+  const runs = usePagedQuery<BenchRun>(["bench-runs"], "/benchmarks/runs", 10);
+  const { isLoading, refetch, isFetching } = runs;
   const { data: datasets } = useQuery<Dataset[]>({
     queryKey: ["datasets"],
     queryFn: () => apiList("/evaluations/datasets"),
@@ -130,7 +130,7 @@ export default function Benchmarks() {
 
   if (isLoading) return <PageSkeleton />;
 
-  const runList = runs ?? [];
+  const runList = runs.data?.items ?? [];
   const resultList = results ?? [];
   const bestScore = resultList.length ? Math.max(...resultList.map((r) => r.score_mean)) : null;
   const modelName = (id: string) => models?.find((m) => m.id === id)?.name ?? shortId(id);
@@ -252,7 +252,7 @@ export default function Benchmarks() {
       <Card className="overflow-hidden">
         <CardHeader
           title="Benchmark runs"
-          description={`${runList.length} runs · dataset-hash pinned`}
+          description={`${runs.total} runs · dataset-hash pinned`}
           action={<Badge tone="neutral">nearest-rank percentiles</Badge>}
           className="pb-4"
         />
@@ -300,6 +300,15 @@ export default function Benchmarks() {
             ))}
           </tbody>
         </Table>
+        {runList.length > 0 && (
+          <Pagination
+            page={runs.page}
+            pageSize={runs.pageSize}
+            total={runs.total}
+            onPage={runs.setPage}
+            label="runs"
+          />
+        )}
         {runList.length === 0 && (
           <div className="p-5">
             <EmptyState

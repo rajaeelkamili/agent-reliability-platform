@@ -14,8 +14,10 @@ import {
   Trash2,
   AlertTriangle,
 } from "lucide-react";
-import { api, apiList, clearStoredApiKey, getStoredApiKey, setStoredApiKey } from "../lib/api";
+import { api, clearStoredApiKey, getStoredApiKey, setStoredApiKey } from "../lib/api";
 import { fmtDate } from "../lib/format";
+import { usePagedQuery } from "../lib/pagination";
+import { Pagination } from "../components/Pagination";
 import {
   Badge,
   Button,
@@ -175,9 +177,7 @@ export default function Settings() {
 
   const isAdmin = Boolean(me?.scopes.includes("admin"));
 
-  const keys = useQuery<ApiKeyRead[]>({
-    queryKey: ["api-keys"],
-    queryFn: () => apiList("/auth/keys?limit=100"),
+  const keys = usePagedQuery<ApiKeyRead>(["api-keys"], "/auth/keys", 10, {
     enabled: isAdmin,
   });
 
@@ -232,9 +232,7 @@ export default function Settings() {
     retry: false,
   });
 
-  const audit = useQuery<AuditEvent[]>({
-    queryKey: ["audit"],
-    queryFn: () => apiList("/audit?limit=10"),
+  const audit = usePagedQuery<AuditEvent>(["audit"], "/audit", 10, {
     enabled: canRead,
     retry: false,
   });
@@ -505,7 +503,7 @@ export default function Settings() {
             <CardHeader
               title="Issued keys"
               description="Only a hash and display prefix are stored. Revocation is immediate."
-              action={<Badge tone="neutral">{keys.data?.length ?? 0}</Badge>}
+              action={<Badge tone="neutral">{keys.total}</Badge>}
             />
             <div className="mt-4">
               {keys.isLoading ? (
@@ -514,7 +512,7 @@ export default function Settings() {
                     <div key={i} className="h-12 animate-pulse rounded-lg bg-ink-100/70" />
                   ))}
                 </div>
-              ) : (keys.data?.length ?? 0) === 0 ? (
+              ) : (keys.data?.items.length ?? 0) === 0 ? (
                 <div className="px-5 pb-5">
                   <EmptyState
                     icon={KeyRound}
@@ -535,7 +533,7 @@ export default function Settings() {
                     </tr>
                   </thead>
                   <tbody>
-                    {keys.data?.map((key) => {
+                    {keys.data?.items.map((key) => {
                       const current = getStoredApiKey();
                       const isCurrent = Boolean(current && current.startsWith(key.key_prefix));
                       return (
@@ -613,6 +611,15 @@ export default function Settings() {
                     })}
                   </tbody>
                 </Table>
+              )}
+              {!keys.isLoading && (keys.total > 0) && (
+                <Pagination
+                  page={keys.page}
+                  pageSize={keys.pageSize}
+                  total={keys.total}
+                  onPage={keys.setPage}
+                  label="keys"
+                />
               )}
             </div>
           </Card>
@@ -812,7 +819,7 @@ export default function Settings() {
           <CardHeader
             title="Audit trail"
             description="Append-only history of key and retention changes. Newest first."
-            action={<Badge tone="neutral">latest 10</Badge>}
+            action={<Badge tone="neutral">{audit.total} events</Badge>}
           />
           <div className="mt-2">
             {audit.isError ? (
@@ -825,7 +832,7 @@ export default function Settings() {
                   <div key={i} className="h-10 animate-pulse rounded-lg bg-ink-100/70" />
                 ))}
               </div>
-            ) : (audit.data?.length ?? 0) === 0 ? (
+            ) : (audit.data?.items.length ?? 0) === 0 ? (
               <div className="px-5 pb-5">
                 <EmptyState
                   icon={ScrollText}
@@ -844,7 +851,7 @@ export default function Settings() {
                   </tr>
                 </thead>
                 <tbody>
-                  {audit.data?.map((event) => (
+                  {audit.data?.items.map((event) => (
                     <tr key={event.id} className="transition-colors hover:bg-ink-50/60">
                       <Td>
                         <span className="text-[11px] text-ink-400">{fmtDate(event.created_at)}</span>
@@ -871,6 +878,15 @@ export default function Settings() {
                   ))}
                 </tbody>
               </Table>
+            )}
+            {!audit.isLoading && (audit.total > 0) && (
+              <Pagination
+                page={audit.page}
+                pageSize={audit.pageSize}
+                total={audit.total}
+                onPage={audit.setPage}
+                label="events"
+              />
             )}
           </div>
         </Card>

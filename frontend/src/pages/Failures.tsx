@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowUpRight, Radar, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, apiList } from "../lib/api";
 import { fmtDate, shortId } from "../lib/format";
-import {
+import { useClientPagination } from "../lib/pagination";
+import { Pagination } from "../components/Pagination";import {
   Badge,
   Button,
   Card,
@@ -57,10 +58,12 @@ export default function Failures() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["failures"] }),
   });
 
-  if (isLoading) return <PageSkeleton />;
-
   const failures = data ?? [];
   const filtered = severity === "all" ? failures : failures.filter((f) => f.severity === severity);
+  const paged = useClientPagination(filtered, 10, severity);
+
+  if (isLoading) return <PageSkeleton />;
+
   const count = (value: string) => failures.filter((f) => f.severity === value).length;
 
   return (
@@ -126,7 +129,7 @@ export default function Failures() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((failure) => (
+            {paged.items.map((failure) => (
               <tr key={failure.id} className="transition-colors hover:bg-surface-subtle/70">
                 <Td>
                   <Badge tone={severityTone(failure.severity)} dot>
@@ -160,6 +163,16 @@ export default function Failures() {
             ))}
           </tbody>
         </Table>
+
+        {filtered.length > 0 && (
+          <Pagination
+            page={paged.page}
+            pageSize={paged.pageSize}
+            total={paged.total}
+            onPage={paged.setPage}
+            label="findings"
+          />
+        )}
 
         {filtered.length === 0 && (
           <div className="p-5">

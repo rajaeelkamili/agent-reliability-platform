@@ -3,6 +3,8 @@ import { useState } from "react";
 import { ArrowRight, Check, CircleSlash, Route as RouteIcon, Sparkles, X } from "lucide-react";
 import { api, apiList } from "../lib/api";
 import { fmtDate, fmtMoney, fmtMs, shortId } from "../lib/format";
+import { usePagedQuery } from "../lib/pagination";
+import { Pagination } from "../components/Pagination";
 import {
   Badge,
   Button,
@@ -55,10 +57,7 @@ export default function Routing() {
   const [maxLatency, setMaxLatency] = useState("");
   const [result, setResult] = useState<Decision | null>(null);
 
-  const { data: decisions } = useQuery<Decision[]>({
-    queryKey: ["routing-decisions"],
-    queryFn: () => apiList("/routing/decisions"),
-  });
+  const decisions = usePagedQuery<Decision>(["routing-decisions"], "/routing/decisions", 10);
   const { data: models } = useQuery<{ id: string; name: string; model_id: string }[]>({
     queryKey: ["models"],
     queryFn: () => apiList("/models"),
@@ -298,7 +297,7 @@ export default function Routing() {
       <Card className="overflow-hidden">
         <CardHeader
           title="Decision history"
-          description={`${decisions?.length ?? 0} recorded decisions`}
+          description={`${decisions.total} recorded decisions`}
           action={<Badge tone="neutral">auditable</Badge>}
           className="pb-4"
         />
@@ -315,7 +314,7 @@ export default function Routing() {
             </tr>
           </thead>
           <tbody>
-            {(decisions ?? []).map((decision) => {
+            {(decisions.data?.items ?? []).map((decision) => {
               const candidate = decision.evidence?.selected;
               return (
                 <tr
@@ -339,7 +338,16 @@ export default function Routing() {
             })}
           </tbody>
         </Table>
-        {(decisions ?? []).length === 0 && (
+        {(decisions.data?.items.length ?? 0) > 0 && (
+          <Pagination
+            page={decisions.page}
+            pageSize={decisions.pageSize}
+            total={decisions.total}
+            onPage={decisions.setPage}
+            label="decisions"
+          />
+        )}
+        {(decisions.data?.items.length ?? 0) === 0 && (
           <div className="p-5">
             <EmptyState
               icon={RouteIcon}

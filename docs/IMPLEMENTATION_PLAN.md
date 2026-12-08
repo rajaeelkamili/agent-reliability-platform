@@ -186,6 +186,11 @@ Every list endpoint now shares one envelope (`items`, `total`, `limit`, `offset`
 `apiList()` in `frontend/src/lib/api.ts`. Contract tests cover the envelope, `limit`/`offset`
 windows, and validation errors.
 
+The console now exposes page controls: `usePagedQuery` follows the server envelope for history
+tables (keys, audit, evaluation/benchmark runs, routing decisions), and `useClientPagination`
+pages locally filtered collections (traces, failures, experiments, cost recommendations). The
+shared `Pagination` component shows the visible range, current page, and disabled edge controls.
+
 ### 10.2 Edge protections (complete)
 
 - `RateLimitMiddleware`: per-caller fixed window keyed by a SHA-256 of the API key (falling back to
@@ -318,4 +323,4 @@ windows, and validation errors.
 
 ### Remaining
 
-- Console pagination and a shared Redis rate-limit store are the last Phase 10 items.
+- A shared Redis rate-limit store (currently in-process per replica).

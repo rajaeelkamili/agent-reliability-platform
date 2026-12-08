@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { durationMs, fmtDate, fmtMoney, fmtMs, fmtNumber, fmtPct, relTime } from "../lib/format";
+import { useClientPagination } from "../lib/pagination";
+import { Pagination } from "../components/Pagination";
 import {
   Badge,
   Button,
@@ -213,8 +215,6 @@ export default function Traces() {
     },
   });
 
-  if (isLoading) return <PageSkeleton />;
-
   const items = data?.items ?? [];
   const filtered = items.filter((trace) => {
     const matchesStatus = status === "all" || trace.status === status;
@@ -225,6 +225,9 @@ export default function Traces() {
       trace.id.toLowerCase().includes(needle);
     return matchesStatus && matchesQuery;
   });
+  const paged = useClientPagination(filtered, 12, `${status}:${query}`);
+
+  if (isLoading) return <PageSkeleton />;
 
   const counts = {
     all: items.length,
@@ -302,7 +305,7 @@ export default function Traces() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((trace) => (
+            {paged.items.map((trace) => (
               <tr
                 key={trace.id}
                 onClick={() => {
@@ -348,6 +351,16 @@ export default function Traces() {
             ))}
           </tbody>
         </Table>
+
+        {filtered.length > 0 && (
+          <Pagination
+            page={paged.page}
+            pageSize={paged.pageSize}
+            total={paged.total}
+            onPage={paged.setPage}
+            label="traces"
+          />
+        )}
 
         {filtered.length === 0 && (
           <div className="p-5">
