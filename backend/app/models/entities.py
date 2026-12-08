@@ -130,6 +130,34 @@ class EvalItem(Base):
     metadata_: Mapped[dict] = mapped_column("metadata", JSONB, default=dict)
 
 
+class DatasetVersion(Base):
+    """Immutable snapshot of a dataset at a point in time."""
+
+    __tablename__ = "dataset_versions"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "dataset_id",
+            "version",
+            name="uq_dataset_versions_tenant_dataset_version",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = tenant_fk()
+    dataset_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("eval_datasets.id", ondelete="CASCADE"), index=True
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    snapshot: Mapped[list] = mapped_column(JSONB, nullable=False)
+    created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 class Evaluator(Base):
     __tablename__ = "evaluators"
     __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_evaluators_tenant_name"),)
@@ -187,6 +215,12 @@ class EvalRun(Base):
         index=True,
     )
     dataset_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    dataset_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("dataset_versions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     status: Mapped[str] = mapped_column(String(32), default="pending", index=True)
     metrics: Mapped[dict] = mapped_column(JSONB, default=dict)
     config: Mapped[dict] = mapped_column(JSONB, default=dict)

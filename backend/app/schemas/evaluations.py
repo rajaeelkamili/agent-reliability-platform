@@ -31,8 +31,21 @@ class EvalItemCreate(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class DatasetVersionRead(BaseModel):
+    id: uuid.UUID
+    dataset_id: uuid.UUID
+    version: int
+    content_hash: str
+    item_count: int
+    created_by: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 class EvalRunCreate(BaseModel):
     dataset_id: uuid.UUID
+    dataset_version_id: uuid.UUID | None = None
     model_id: uuid.UUID | None = None
     evaluator: str = "contains"
     evaluator_version: int | None = None
@@ -44,6 +57,7 @@ class EvalRunCreate(BaseModel):
 class EvalRunRead(BaseModel):
     id: uuid.UUID
     dataset_id: uuid.UUID
+    dataset_version_id: uuid.UUID | None
     model_id: uuid.UUID | None
     evaluator_version_id: uuid.UUID | None
     dataset_hash: str | None

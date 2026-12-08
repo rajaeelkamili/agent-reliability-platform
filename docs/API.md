@@ -181,6 +181,9 @@ than failing the whole batch. The Python SDK ships `AetherSpanExporter` for the
 | POST | `/evaluations/datasets` | admin | Create a dataset |
 | GET | `/evaluations/datasets` | read | List datasets |
 | POST | `/evaluations/datasets/{id}/items` | admin | Add an item; increments the dataset version |
+| POST | `/evaluations/datasets/{id}/versions` | admin | Snapshot the current content as an immutable version (idempotent) |
+| GET | `/evaluations/datasets/{id}/versions` | read | List dataset versions, newest first |
+| GET | `/evaluations/datasets/{id}/versions/{version_id}` | read | Get one dataset version |
 | POST | `/evaluations/evaluators` | admin | Register an evaluator |
 | GET | `/evaluations/evaluators` | read | List evaluators |
 | POST | `/evaluations/evaluators/{id}/versions` | admin | Register an evaluator version |

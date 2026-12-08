@@ -72,18 +72,22 @@ def test_eval_is_reproducible_with_the_same_seed(client):
     assert first["seed"] == 7
 
 
-def test_changing_a_dataset_invalidates_an_existing_run(client):
+def test_dataset_edits_do_not_change_a_pinned_run(client):
     dataset_id = _create_dataset(client, "mutable-qa")
     _add_item(client, dataset_id, "capital of france", "Paris")
     run = _create_run(client, dataset_id)
+    assert run["dataset_version_id"]
 
     _add_item(client, dataset_id, "capital of japan", "Tokyo")
 
     executed = client.post(f"/api/v1/evaluations/runs/{run['id']}/execute")
     assert executed.status_code == 200
     body = executed.json()
-    assert body["status"] == "failed"
-    assert "changed" in body["metrics"]["error"]
+    # The run evaluates its immutable snapshot, not the edited dataset.
+    assert body["status"] == "completed"
+    assert body["metrics"]["samples"] == 1
+    assert body["metrics"]["dataset_version"] == 1
+    assert body["metrics"]["dataset_hash"] == run["dataset_hash"]
 
 
 def test_item_without_expected_answer_is_reported_not_scored(client):

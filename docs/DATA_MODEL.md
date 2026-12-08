@@ -35,9 +35,10 @@
 | `llm_models` | `tenant_id`, `model_id`, prices, capabilities, `tags` | Unique `(tenant_id, model_id)` |
 | `eval_datasets` | `tenant_id`, `name`, `kind`, `version`, `content_hash` | Unique `(tenant_id, name)` |
 | `eval_items` | `tenant_id`, `dataset_id`, `input`, `expected` | |
+| `dataset_versions` | `tenant_id`, `dataset_id`, `version`, `content_hash`, `item_count`, `snapshot`, `created_by` | Immutable; runtime role has SELECT/INSERT only |
 | `evaluators` | `tenant_id`, `name`, `kind` | Unique `(tenant_id, name)` |
 | `evaluator_versions` | `tenant_id`, `evaluator_id`, `version`, `config`, `code_hash`, `calibration` | Unique `(tenant_id, evaluator_id, version)` |
-| `eval_runs` | `tenant_id`, `dataset_id`, `model_id`, `evaluator_version_id`, `dataset_hash`, `status`, `metrics`, `config` | |
+| `eval_runs` | `tenant_id`, `dataset_id`, `dataset_version_id`, `model_id`, `evaluator_version_id`, `dataset_hash`, `status`, `metrics`, `config` | Runs pin a snapshot |
 | `eval_results` | `tenant_id`, `run_id`, `item_id`, `evaluator_version_id`, `score`, `passed`, `error`, `details` | Unique `(tenant_id, run_id, item_id, evaluator_version_id)` |
 | `benchmark_runs` | `tenant_id`, `dataset`, `dataset_hash`, `status`, `config` | |
 | `benchmark_results` | `tenant_id`, `run_id`, `model_id`, score mean/CI, p50/p95/p99, tokens, cost, trials, errors, `simulation`, `details` | |
@@ -67,6 +68,7 @@ erDiagram
   SPANS ||--o{ SPANS : parent_of
   TENANTS ||--o{ EVAL_DATASETS : owns
   EVAL_DATASETS ||--o{ EVAL_ITEMS : contains
+  EVAL_DATASETS ||--o{ DATASET_VERSIONS : snapshots
   EVAL_DATASETS ||--o{ EVAL_RUNS : evaluated_by
   TENANTS ||--o{ BENCHMARK_RUNS : owns
   BENCHMARK_RUNS ||--o{ BENCHMARK_RESULTS : produces
@@ -81,7 +83,6 @@ erDiagram
 ## Planned tables
 
 - `span_events` — retries, tool calls, retrieval events, model call details.
-- `dataset_versions` — immutable snapshots (content hashes exist; snapshots do not).
 - `spend_events` — per-call spend records (budgets currently aggregate trace totals).
 - `config_changes`, `deployments` — RCA correlation.
 

@@ -305,6 +305,17 @@ windows, and validation errors.
 - Covered by `tests/test_audit.py` (key lifecycle, policy/run events, system actor, tenant
   scoping, pagination).
 
+### 10.12 Immutable dataset versions (complete)
+
+- Migration `5a7c9e2b4d61` adds `dataset_versions` (tenant-scoped, RLS, runtime role limited to
+  SELECT/INSERT) and links `eval_runs.dataset_version_id`.
+- `POST /evaluations/datasets/{id}/versions` snapshots the current items; unchanged content returns
+  the existing version, so repeated runs reuse one hash. Listing and detail endpoints are paginated.
+- `create_run` always pins a version (the newest by default, or an explicit `dataset_version_id`) and
+  `run_eval` reads the snapshot instead of live items, so editing a dataset no longer invalidates or
+  changes an in-flight or historical run. `metrics` reports the version and hash used.
+- Covered by `tests/test_dataset_versions.py` and the updated `tests/test_evaluation.py`.
+
 ### Remaining
 
-None in the current Phase 10 scope.
+- Console pagination and a shared Redis rate-limit store are the last Phase 10 items.

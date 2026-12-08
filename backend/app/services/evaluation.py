@@ -4,14 +4,16 @@ import hashlib
 import json
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models.entities import (
+    DatasetVersion,
     EvalDataset,
     EvalItem,
     EvalResult,
@@ -25,7 +27,17 @@ from app.services.models import estimate_cost, get_model
 logger = logging.getLogger("aether.evaluation")
 
 
-def dataset_hash(items: list[EvalItem]) -> str:
+@dataclass(frozen=True)
+class SnapshotItem:
+    """Item shape read from an immutable dataset snapshot."""
+
+    id: uuid.UUID
+    input: dict[str, Any]
+    expected: dict[str, Any] | None
+    metadata_: dict[str, Any]
+
+
+def dataset_hash(items: list[Any]) -> str:
     payload = [
         {
             "id": str(item.id),
@@ -63,6 +75,97 @@ async def refresh_dataset_hash(
     return dataset.content_hash
 
 
+async def snapshot_dataset(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    dataset: EvalDataset,
+    *,
+    created_by: str | None = None,
+) -> DatasetVersion:
+    """Return an immutable snapshot of the dataset's current content.
+
+    A version is created for each distinct content hash. Re-snapshotting unchanged
+    content returns the existing version, so repeated runs reuse one snapshot.
+    """
+    items = await _load_items(db, tenant_id, dataset.id)
+    digest = dataset_hash(items)
+    existing = (
+        await db.execute(
+            select(DatasetVersion)
+            .where(
+                DatasetVersion.tenant_id == tenant_id,
+                DatasetVersion.dataset_id == dataset.id,
+                DatasetVersion.content_hash == digest,
+            )
+            .order_by(DatasetVersion.version.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+
+    current = await db.scalar(
+        select(func.max(DatasetVersion.version)).where(
+            DatasetVersion.tenant_id == tenant_id,
+            DatasetVersion.dataset_id == dataset.id,
+        )
+    )
+    payload = [
+        {
+            "id": str(item.id),
+            "input": item.input,
+            "expected": item.expected,
+            "metadata": item.metadata_,
+        }
+        for item in sorted(items, key=lambda item: str(item.id))
+    ]
+    version = DatasetVersion(
+        tenant_id=tenant_id,
+        dataset_id=dataset.id,
+        version=int(current or 0) + 1,
+        content_hash=digest,
+        item_count=len(payload),
+        snapshot=payload,
+        created_by=created_by,
+    )
+    db.add(version)
+    await db.flush()
+
+    # Keep the dataset's published hash/version aligned with the newest snapshot.
+    dataset.content_hash = digest
+    dataset.version = version.version
+    return version
+
+
+def snapshot_items(version: DatasetVersion) -> list[SnapshotItem]:
+    return [
+        SnapshotItem(
+            id=uuid.UUID(str(entry["id"])),
+            input=entry.get("input") or {},
+            expected=entry.get("expected"),
+            metadata_=entry.get("metadata") or {},
+        )
+        for entry in version.snapshot
+    ]
+
+
+async def get_dataset_version(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    version_id: uuid.UUID,
+) -> DatasetVersion | None:
+    return (
+        await db.execute(
+            select(DatasetVersion).where(
+                DatasetVersion.id == version_id,
+                DatasetVersion.dataset_id == dataset_id,
+                DatasetVersion.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+
+
 async def create_run(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -73,6 +176,7 @@ async def create_run(
     seed: int = 0,
     temperature: float = 0.0,
     config: dict[str, Any] | None = None,
+    dataset_version_id: uuid.UUID | None = None,
 ) -> EvalRun:
     dataset = (
         await db.execute(
@@ -93,17 +197,27 @@ async def create_run(
     except ValueError as exc:
         raise ValueError(str(exc)) from exc
 
-    items = await _load_items(db, tenant_id, dataset_id)
+    if dataset_version_id is not None:
+        dataset_version = await get_dataset_version(
+            db, tenant_id, dataset_id, dataset_version_id
+        )
+        if dataset_version is None:
+            raise ValueError("dataset version not found for tenant")
+    else:
+        dataset_version = await snapshot_dataset(db, tenant_id, dataset)
+
     run = EvalRun(
         tenant_id=tenant_id,
         dataset_id=dataset_id,
+        dataset_version_id=dataset_version.id,
         model_id=model_id,
         evaluator_version_id=version.id,
-        dataset_hash=dataset_hash(items),
+        dataset_hash=dataset_version.content_hash,
         status="pending",
         config={
             "evaluator": evaluator_name,
             "evaluator_version": version.version,
+            "dataset_version": dataset_version.version,
             "seed": seed,
             "temperature": temperature,
             **(config or {}),
@@ -172,8 +286,27 @@ async def run_eval(db: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) ->
     run.status = "running"
     await db.commit()
 
-    items = await _load_items(db, tenant_id, run.dataset_id)
-    current_hash = dataset_hash(items)
+    dataset_version_number: int | None = None
+    if run.dataset_version_id is not None:
+        version = await get_dataset_version(
+            db, tenant_id, run.dataset_id, run.dataset_version_id
+        )
+        if version is None:
+            run.status = "failed"
+            run.metrics = {
+                "error": "dataset version pinned by this run no longer exists",
+                "dataset_version_id": str(run.dataset_version_id),
+            }
+            run.completed_at = datetime.now(UTC)
+            await db.commit()
+            await db.refresh(run)
+            return run
+        items = snapshot_items(version)
+        current_hash = version.content_hash
+        dataset_version_number = version.version
+    else:
+        items = await _load_items(db, tenant_id, run.dataset_id)
+        current_hash = dataset_hash(items)
     if run.dataset_hash is not None and current_hash != run.dataset_hash:
         run.status = "failed"
         run.metrics = {
@@ -364,6 +497,10 @@ async def run_eval(db: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) ->
         "evaluator_version": eval_version,
         "evaluator_calibration": calibration if evaluator_kind == "judge" else {},
         "dataset_hash": current_hash,
+        "dataset_version": dataset_version_number,
+        "dataset_version_id": (
+            str(run.dataset_version_id) if run.dataset_version_id is not None else None
+        ),
         "seed": seed,
         "temperature": temperature,
         "limitations": (

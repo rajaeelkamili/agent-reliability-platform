@@ -13,6 +13,7 @@ from app.core.auth import Principal, require_admin, require_read
 from app.core.pagination import PageParams, fetch_page, page_params
 from app.db.session import get_db
 from app.models.entities import (
+    DatasetVersion,
     EvalDataset,
     EvalItem,
     EvalResult,
@@ -21,6 +22,7 @@ from app.models.entities import (
     EvaluatorVersion,
 )
 from app.schemas.evaluations import (
+    DatasetVersionRead,
     EvalDatasetCreate,
     EvalDatasetRead,
     EvalItemCreate,
@@ -37,6 +39,7 @@ from app.schemas.evaluations import (
 from app.schemas.pagination import Page
 from app.services import evaluation as svc
 from app.services import evaluators as evaluator_svc
+from app.services.audit import actor_from, record
 from app.services.models import get_model
 from app.workers import dispatch
 from app.workers.queue import JOB_EVALUATE
@@ -95,6 +98,89 @@ async def add_item(
     await db.commit()
     await db.refresh(item)
     return {"id": str(item.id), "dataset_version": dataset.version}
+
+
+@router.post(
+    "/datasets/{dataset_id}/versions",
+    response_model=DatasetVersionRead,
+    status_code=201,
+)
+async def create_dataset_version(
+    dataset_id: uuid.UUID,
+    principal: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Snapshot the dataset's current content as an immutable version.
+
+    Repeating this for unchanged content returns the existing version.
+    """
+    dataset = await db.get(EvalDataset, dataset_id)
+    if dataset is None or dataset.tenant_id != principal.tenant_id:
+        raise HTTPException(404, "dataset not found")
+    actor = actor_from(principal)
+    version = await svc.snapshot_dataset(
+        db, principal.tenant_id, dataset, created_by=actor.label
+    )
+    await record(
+        db,
+        tenant_id=principal.tenant_id,
+        actor=actor,
+        action="dataset.snapshot_requested",
+        resource_type="dataset_version",
+        resource_id=version.id,
+        metadata={
+            "dataset_id": str(dataset.id),
+            "version": version.version,
+            "item_count": version.item_count,
+            "content_hash": version.content_hash,
+        },
+    )
+    await db.commit()
+    await db.refresh(version)
+    return version
+
+
+@router.get(
+    "/datasets/{dataset_id}/versions",
+    response_model=Page[DatasetVersionRead],
+)
+async def list_dataset_versions(
+    dataset_id: uuid.UUID,
+    params: PageParams = Depends(page_params),
+    principal: Principal = Depends(require_read),
+    db: AsyncSession = Depends(get_db),
+):
+    dataset = await db.get(EvalDataset, dataset_id)
+    if dataset is None or dataset.tenant_id != principal.tenant_id:
+        raise HTTPException(404, "dataset not found")
+    stmt = (
+        select(DatasetVersion)
+        .where(
+            DatasetVersion.dataset_id == dataset_id,
+            DatasetVersion.tenant_id == principal.tenant_id,
+        )
+        .order_by(DatasetVersion.version.desc())
+    )
+    items, total = await fetch_page(db, stmt, params)
+    return Page(items=items, total=total, limit=params.limit, offset=params.offset)
+
+
+@router.get(
+    "/datasets/{dataset_id}/versions/{version_id}",
+    response_model=DatasetVersionRead,
+)
+async def get_dataset_version(
+    dataset_id: uuid.UUID,
+    version_id: uuid.UUID,
+    principal: Principal = Depends(require_read),
+    db: AsyncSession = Depends(get_db),
+):
+    version = await svc.get_dataset_version(
+        db, principal.tenant_id, dataset_id, version_id
+    )
+    if version is None:
+        raise HTTPException(404, "dataset version not found")
+    return version
 
 
 @router.post("/evaluators", response_model=EvaluatorRead, status_code=201)
@@ -246,6 +332,7 @@ async def create_run(
             seed=payload.seed,
             temperature=payload.temperature,
             config=payload.config,
+            dataset_version_id=payload.dataset_version_id,
         )
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
