@@ -105,6 +105,172 @@ def test_item_without_expected_answer_is_reported_not_scored(client):
     assert results[0]["passed"] is False
 
 
+def _create_judge(client, config: dict | None = None) -> tuple[str, str]:
+    evaluator = client.post(
+        "/api/v1/evaluations/evaluators",
+        json={"name": "judge", "kind": "judge", "description": "calibration test judge"},
+    )
+    assert evaluator.status_code == 201
+    evaluator_id = evaluator.json()["id"]
+    version = client.post(
+        f"/api/v1/evaluations/evaluators/{evaluator_id}/versions",
+        json={
+            "version": 1,
+            "config": {
+                "scale": 5,
+                "threshold": 0.6,
+                "calibration_min_samples": 2,
+                **(config or {}),
+            },
+        },
+    )
+    assert version.status_code == 201
+    return evaluator_id, version.json()["id"]
+
+
+def _calibration_dataset(client, name: str = "judge-calibration") -> str:
+    dataset_id = _create_dataset(client, name)
+    for candidate, reference, label in (
+        ("Paris", "Paris", 1),
+        ("London", "Paris", 0),
+    ):
+        response = client.post(
+            f"/api/v1/evaluations/datasets/{dataset_id}/items",
+            json={
+                "input": {"answer": candidate},
+                "expected": {"answer": reference, "label": label},
+            },
+        )
+        assert response.status_code == 201
+    return dataset_id
+
+
+def test_groundedness_run_does_not_require_a_reference_answer(client):
+    dataset_id = _create_dataset(client, "grounding-qa")
+    response = client.post(
+        f"/api/v1/evaluations/datasets/{dataset_id}/items",
+        json={
+            "input": {
+                "prompt": "capital of france",
+                "context": "Paris is the capital of France.",
+            }
+        },
+    )
+    assert response.status_code == 201
+
+    run = _create_run(client, dataset_id, evaluator="groundedness")
+    body = client.post(f"/api/v1/evaluations/runs/{run['id']}/execute").json()
+    assert body["status"] == "completed"
+    assert body["metrics"]["scored"] == 1
+    assert body["metrics"]["score_mean"] == 1.0
+    assert body["metrics"]["evaluator"] == "groundedness"
+
+
+def test_retrieval_run_scores_against_expected_documents(client):
+    dataset_id = _create_dataset(client, "retrieval-qa")
+    response = client.post(
+        f"/api/v1/evaluations/datasets/{dataset_id}/items",
+        json={
+            "input": {"prompt": "find documents", "retrieved": ["doc-a", "doc-b"]},
+            "expected": {"documents": ["doc-a", "doc-c"]},
+        },
+    )
+    assert response.status_code == 201
+
+    run = _create_run(client, dataset_id, evaluator="retrieval")
+    body = client.post(f"/api/v1/evaluations/runs/{run['id']}/execute").json()
+    assert body["status"] == "completed"
+    assert body["metrics"]["scored"] == 1
+    assert body["metrics"]["score_mean"] == 0.5
+
+    results = client.get(f"/api/v1/evaluations/runs/{run['id']}/results").json()["items"]
+    assert results[0]["details"]["relevant_retrieved"] == 1
+    assert results[0]["details"]["f1"] == 0.5
+
+
+def test_uncalibrated_judge_run_fails_with_a_clear_error(client):
+    _create_judge(client)
+    dataset_id = _create_dataset(client, "uncalibrated-judge")
+    _add_item(client, dataset_id, "capital of france", "Paris")
+
+    run = _create_run(client, dataset_id, evaluator="judge")
+    body = client.post(f"/api/v1/evaluations/runs/{run['id']}/execute").json()
+
+    assert body["status"] == "failed"
+    assert "not calibrated" in body["metrics"]["error"]
+    assert "calibrate" in body["metrics"]["error"]
+    assert body["metrics"]["evaluator_calibration"] == {}
+
+
+def test_judge_calibration_persists_metrics_and_enables_runs(client):
+    evaluator_id, version_id = _create_judge(client)
+    calibration_dataset = _calibration_dataset(client)
+
+    too_few = client.post(
+        f"/api/v1/evaluations/evaluators/{evaluator_id}/versions/{version_id}/calibrate",
+        json={"dataset_id": calibration_dataset, "min_samples": 5},
+    )
+    assert too_few.status_code == 200
+    assert too_few.json()["calibrated"] is False
+    assert too_few.json()["scored"] == 2
+
+    calibrated = client.post(
+        f"/api/v1/evaluations/evaluators/{evaluator_id}/versions/{version_id}/calibrate",
+        json={"dataset_id": calibration_dataset, "min_samples": 2},
+    )
+    assert calibrated.status_code == 200
+    summary = calibrated.json()
+    assert summary["calibrated"] is True
+    assert summary["scored"] == 2
+    assert summary["errors"] == 0
+    assert summary["confusion"] == {
+        "true_positive": 1,
+        "false_positive": 1,
+        "true_negative": 0,
+        "false_negative": 0,
+    }
+    assert summary["agreement"] == 0.5
+    assert summary["precision"] == 0.5
+    assert summary["recall"] == 1.0
+
+    versions = client.get(
+        f"/api/v1/evaluations/evaluators/{evaluator_id}/versions"
+    ).json()
+    assert versions[0]["calibration"]["calibrated"] is True
+
+    dataset_id = _create_dataset(client, "calibrated-judge-run")
+    _add_item(client, dataset_id, "capital of france", "Paris")
+    run = _create_run(client, dataset_id, evaluator="judge")
+    body = client.post(f"/api/v1/evaluations/runs/{run['id']}/execute").json()
+
+    assert body["status"] == "completed"
+    assert body["metrics"]["evaluator"] == "judge"
+    assert body["metrics"]["evaluator_calibration"]["calibrated"] is True
+
+
+def test_calibration_is_rejected_for_non_judge_evaluators(client):
+    evaluator = client.post(
+        "/api/v1/evaluations/evaluators",
+        json={"name": "contains", "kind": "reference", "description": "deterministic"},
+    )
+    assert evaluator.status_code == 201
+    evaluator_id = evaluator.json()["id"]
+    version = client.post(
+        f"/api/v1/evaluations/evaluators/{evaluator_id}/versions",
+        json={"version": 1, "config": {}},
+    )
+    assert version.status_code == 201
+    dataset_id = _calibration_dataset(client)
+
+    response = client.post(
+        f"/api/v1/evaluations/evaluators/{evaluator_id}/versions/"
+        f"{version.json()['id']}/calibrate",
+        json={"dataset_id": dataset_id},
+    )
+    assert response.status_code == 400
+    assert "judge" in response.json()["detail"]
+
+
 def test_evaluator_registry_versions_are_scoped_and_listed(client):
     created = client.post(
         "/api/v1/evaluations/evaluators",
@@ -115,10 +281,17 @@ def test_evaluator_registry_versions_are_scoped_and_listed(client):
 
     version = client.post(
         f"/api/v1/evaluations/evaluators/{evaluator_id}/versions",
-        json={"version": 1, "config": {"threshold": 0.7}, "calibration": {"n": 0}},
+        json={
+            "version": 1,
+            "config": {"threshold": 0.7},
+            "calibration": {"calibrated": True, "agreement": 1.0},
+        },
     )
     assert version.status_code == 201
     assert version.json()["code_hash"]
+    # Calibration is only writable through the calibration endpoint; a client cannot
+    # declare a version calibrated.
+    assert version.json()["calibration"] == {}
 
     listed = client.get(f"/api/v1/evaluations/evaluators/{evaluator_id}/versions")
     assert listed.status_code == 200

@@ -185,20 +185,39 @@ than failing the whole batch. The Python SDK ships `AetherSpanExporter` for the
 | GET | `/evaluations/evaluators` | read | List evaluators |
 | POST | `/evaluations/evaluators/{id}/versions` | admin | Register an evaluator version |
 | GET | `/evaluations/evaluators/{id}/versions` | read | List evaluator versions |
+| POST | `/evaluations/evaluators/{id}/versions/{version_id}/calibrate` | admin | Calibrate a judge version against labelled items |
 | POST | `/evaluations/runs` | admin | Create a run |
 | POST | `/evaluations/runs/{id}/execute` | admin | Execute; `202 queued` when `ASYNC_EXECUTION=true` |
 | GET | `/evaluations/runs` | read | List runs |
 | GET | `/evaluations/runs/{id}` | read | Get a run |
 | GET | `/evaluations/runs/{id}/results` | read | Per-item results |
 
-Built-in evaluators: `exact_match`, `contains`, `token_f1`, `judge`. A run stores the evaluator
-version, seed, temperature, and dataset hash. Execution fails if the dataset changed after the run
-was created. `metrics` includes `score_mean`, `accuracy`, `score_ci95_low`, `score_ci95_high`,
-`confidence_method`, `samples`, `scored`, `errors`, `error_rate`, `coverage`, `simulation`,
-`evaluator`, `evaluator_version`, `dataset_hash`, and `limitations`.
+Built-in evaluators:
+
+| Evaluator | Kind | Required item data | Score |
+|---|---|---|---|
+| `exact_match` | deterministic | `expected.answer` | 1 when normalized strings match |
+| `contains` | reference | `expected.answer` | 1 when the reference is a substring |
+| `token_f1` | reference | `expected.answer` | token-level F1 |
+| `judge` | judge | `expected.answer` | rubric score mapped to 0–1; requires calibration |
+| `groundedness` | grounding | `input.context` or `expected.context` | fraction of output tokens supported by context |
+| `retrieval` | retrieval | `expected.documents`/`expected.relevant_ids` + `input.retrieved`/`metadata.retrieved` | set-based precision, recall, or F1 (default F1) |
+| `safety` | safety | none | 1 when no secret/PII heuristic matches, else 0 |
+
+A run stores the evaluator version, seed, temperature, and dataset hash. Execution fails if the
+dataset changed after the run was created. `metrics` includes `score_mean`, `accuracy`,
+`score_ci95_low`, `score_ci95_high`, `confidence_method`, `samples`, `scored`, `errors`,
+`error_rate`, `coverage`, `simulation`, `evaluator`, `evaluator_version`, `evaluator_calibration`,
+`dataset_hash`, and `limitations`.
 
 The `judge` evaluator calls the configured provider with a rubric and parses a numeric score. It is
-not calibrated by default; treat its scores as unvalidated until a calibration record exists.
+not trusted by default: an uncalibrated judge run fails with an error that points at the calibration
+endpoint. Calibration items must provide a candidate (`input.answer`, `input.output`, or
+`input.response`), a reference (`expected.answer`), and a boolean/0-1 label (`expected.label` or
+`metadata.label`). Calibration returns and persists `calibrated`, `agreement`, `precision`,
+`recall`, `f1`, `confusion`, `threshold`, `min_samples`, and sample counts on the evaluator version.
+`calibrated` is true only when `scored >= min_samples` and no item errored. The `safety` evaluator
+records only matched categories and counts, never the matched value.
 
 ### Experiments
 

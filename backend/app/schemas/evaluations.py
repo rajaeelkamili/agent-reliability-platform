@@ -76,7 +76,6 @@ class EvaluatorVersionCreate(BaseModel):
     version: int = 1
     config: dict[str, Any] = Field(default_factory=dict)
     code_hash: str | None = None
-    calibration: dict[str, Any] = Field(default_factory=dict)
 
 
 class EvaluatorVersionRead(BaseModel):
@@ -89,6 +88,37 @@ class EvaluatorVersionRead(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class EvaluatorCalibrationRequest(BaseModel):
+    dataset_id: uuid.UUID
+    model_id: uuid.UUID | None = None
+    # Only affects whether the sample size is sufficient; the decision threshold always
+    # comes from the evaluator version config so calibration and runs agree.
+    min_samples: int | None = Field(None, ge=1)
+
+
+class EvaluatorCalibrationRead(BaseModel):
+    calibrated: bool
+    evaluator: str
+    evaluator_version: int
+    dataset_id: uuid.UUID
+    dataset_hash: str | None
+    dataset_version: int
+    threshold: float
+    min_samples: int
+    samples: int
+    scored: int
+    skipped: int
+    errors: int
+    agreement: float
+    precision: float
+    recall: float
+    f1: float
+    confusion: dict[str, int]
+    model: str
+    simulation: bool
+    calibrated_at: str
 
 
 class EvalResultRead(BaseModel):

@@ -183,6 +183,10 @@ export default function Benchmarks() {
                 <option value="exact_match">exact_match</option>
                 <option value="contains">contains</option>
                 <option value="token_f1">token_f1</option>
+                <option value="groundedness">groundedness</option>
+                <option value="retrieval">retrieval</option>
+                <option value="safety">safety</option>
+                <option value="judge">judge (requires calibration)</option>
               </select>
             </label>
           </div>

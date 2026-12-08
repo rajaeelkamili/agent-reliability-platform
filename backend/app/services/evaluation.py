@@ -117,7 +117,7 @@ async def create_run(
 
 async def _resolve_evaluator(
     db: AsyncSession, tenant_id: uuid.UUID, run: EvalRun
-) -> tuple[str, dict[str, Any], int, str | None, uuid.UUID]:
+) -> tuple[str, dict[str, Any], int, str | None, uuid.UUID, dict[str, Any]]:
     if run.evaluator_version_id is not None:
         version = (
             await db.execute(
@@ -143,13 +143,21 @@ async def _resolve_evaluator(
                     version.version,
                     evaluator.kind,
                     version.id,
+                    version.calibration or {},
                 )
     name = str(run.config.get("evaluator", "contains"))
     version_number = int(run.config.get("evaluator_version", 1))
     evaluator, version = await evaluators.ensure_builtin_version(
         db, tenant_id, name, version_number
     )
-    return evaluator.name, version.config, version.version, evaluator.kind, version.id
+    return (
+        evaluator.name,
+        version.config,
+        version.version,
+        evaluator.kind,
+        version.id,
+        version.calibration or {},
+    )
 
 
 async def run_eval(db: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) -> EvalRun:
@@ -192,9 +200,29 @@ async def run_eval(db: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) ->
         eval_version,
         evaluator_kind,
         evaluator_version_id,
+        calibration,
     ) = await _resolve_evaluator(db, tenant_id, run)
     if run.evaluator_version_id is None:
         run.evaluator_version_id = evaluator_version_id
+    if (
+        evaluator_kind == "judge" or evaluator_name == "judge"
+    ) and not calibration.get("calibrated"):
+        run.status = "failed"
+        run.metrics = {
+            "error": (
+                "judge evaluator is not calibrated; "
+                "POST /api/v1/evaluations/evaluators/{evaluator_id}/versions/"
+                "{version_id}/calibrate before running it"
+            ),
+            "evaluator": evaluator_name,
+            "evaluator_kind": evaluator_kind,
+            "evaluator_version": eval_version,
+            "evaluator_calibration": calibration,
+        }
+        run.completed_at = datetime.now(UTC)
+        await db.commit()
+        await db.refresh(run)
+        return run
     threshold = float(eval_config.get("threshold", 1.0))
     seed = int(run.config.get("seed", 0))
     temperature = float(run.config.get("temperature", 0.0))
@@ -215,7 +243,7 @@ async def run_eval(db: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) ->
     for item in items:
         prompt = str(item.input.get("prompt") or item.input.get("question") or item.input)
         expected = evaluators.expected_answer(item.expected)
-        if expected is None:
+        if expected is None and evaluators.reference_required(evaluator_name):
             errors += 1
             db.add(
                 EvalResult(
@@ -264,7 +292,14 @@ async def run_eval(db: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) ->
 
         try:
             outcome = await evaluators.evaluate(
-                evaluator_name, completion.text, expected, eval_config, model_id_str
+                evaluator_name,
+                completion.text,
+                expected or "",
+                eval_config,
+                model_id_str,
+                item_input=item.input,
+                item_metadata=item.metadata_,
+                expected_payload=item.expected,
             )
         except Exception as exc:
             errors += 1
@@ -327,12 +362,14 @@ async def run_eval(db: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) ->
         "evaluator": evaluator_name,
         "evaluator_kind": evaluator_kind,
         "evaluator_version": eval_version,
+        "evaluator_calibration": calibration if evaluator_kind == "judge" else {},
         "dataset_hash": current_hash,
         "seed": seed,
         "temperature": temperature,
         "limitations": (
-            "Deterministic/reference metrics only unless the judge evaluator is selected. "
-            "The judge must be calibrated against a labelled set before its scores are trusted."
+            "Reference and heuristic metrics are deterministic given the dataset and outputs. "
+            "Judge scores are only trusted when evaluator_calibration.calibrated is true; "
+            "calibrate the judge version against a labelled sample first."
         ),
     }
     run.status = "completed" if scored else "failed"
@@ -340,6 +377,152 @@ async def run_eval(db: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) ->
     await db.commit()
     await db.refresh(run)
     return run
+
+
+def _calibration_candidate(item_input: dict[str, Any]) -> str | None:
+    for key in ("answer", "output", "response", "candidate"):
+        value = item_input.get(key)
+        if value is not None and str(value).strip():
+            return str(value)
+    return None
+
+
+def _calibration_label(
+    expected: dict[str, Any] | None, metadata: dict[str, Any] | None
+) -> bool | None:
+    raw: Any = None
+    if expected and "label" in expected:
+        raw = expected["label"]
+    elif metadata and "label" in metadata:
+        raw = metadata["label"]
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, int | float):
+        return raw != 0
+    if isinstance(raw, str):
+        normalized = raw.strip().lower()
+        if normalized in {"1", "true", "yes", "pass", "positive", "good"}:
+            return True
+        if normalized in {"0", "false", "no", "fail", "negative", "bad"}:
+            return False
+    return None
+
+
+async def calibrate_version(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    evaluator: Evaluator,
+    version: EvaluatorVersion,
+    dataset: EvalDataset,
+    model_id: uuid.UUID | None = None,
+    min_samples: int | None = None,
+) -> dict[str, Any]:
+    eval_config = dict(version.config)
+    effective_threshold = float(eval_config.get("threshold", 0.5))
+    effective_min = int(
+        min_samples
+        if min_samples is not None
+        else eval_config.get("calibration_min_samples", 10)
+    )
+    model = await get_model(db, tenant_id, model_id) if model_id else None
+    model_id_str = model.model_id if model else settings.default_llm_model
+
+    items = await _load_items(db, tenant_id, dataset.id)
+    true_positive = false_positive = true_negative = false_negative = 0
+    scored = 0
+    skipped = 0
+    errors = 0
+    simulation = False
+
+    for item in items:
+        candidate = _calibration_candidate(item.input or {})
+        reference = evaluators.expected_answer(item.expected)
+        label = _calibration_label(item.expected, item.metadata_ or {})
+        if candidate is None or reference is None or label is None:
+            skipped += 1
+            continue
+        try:
+            outcome = await evaluators.evaluate(
+                evaluator.name,
+                candidate,
+                reference,
+                eval_config,
+                model_id_str,
+                item_input=item.input,
+                item_metadata=item.metadata_,
+                expected_payload=item.expected,
+            )
+        except Exception as exc:
+            errors += 1
+            logger.warning(
+                "evaluator calibration item failed",
+                extra={
+                    "evaluator": evaluator.name,
+                    "version": version.version,
+                    "error": type(exc).__name__,
+                },
+            )
+            continue
+        simulation = simulation or bool(outcome.details.get("simulation"))
+        predicted = outcome.score >= effective_threshold
+        scored += 1
+        if predicted and label:
+            true_positive += 1
+        elif predicted and not label:
+            false_positive += 1
+        elif not predicted and label:
+            false_negative += 1
+        else:
+            true_negative += 1
+
+    total = true_positive + false_positive + true_negative + false_negative
+    agreement = (true_positive + true_negative) / total if total else 0.0
+    precision = (
+        true_positive / (true_positive + false_positive)
+        if true_positive + false_positive
+        else 0.0
+    )
+    recall = (
+        true_positive / (true_positive + false_negative)
+        if true_positive + false_negative
+        else 0.0
+    )
+    f1 = 0.0 if precision + recall == 0 else 2 * precision * recall / (precision + recall)
+    calibrated = scored >= effective_min and errors == 0
+
+    summary = {
+        "calibrated": calibrated,
+        "evaluator": evaluator.name,
+        "evaluator_version": version.version,
+        "dataset_id": str(dataset.id),
+        "dataset_hash": dataset_hash(items),
+        "dataset_version": dataset.version,
+        "threshold": effective_threshold,
+        "min_samples": effective_min,
+        "samples": len(items),
+        "scored": scored,
+        "skipped": skipped,
+        "errors": errors,
+        "agreement": round(agreement, 6),
+        "precision": round(precision, 6),
+        "recall": round(recall, 6),
+        "f1": round(f1, 6),
+        "confusion": {
+            "true_positive": true_positive,
+            "false_positive": false_positive,
+            "true_negative": true_negative,
+            "false_negative": false_negative,
+        },
+        "model": model_id_str,
+        "simulation": simulation,
+        "calibrated_at": datetime.now(UTC).isoformat(),
+    }
+    version.calibration = summary
+    await db.commit()
+    await db.refresh(version)
+    return summary
 
 
 async def list_results(

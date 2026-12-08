@@ -236,6 +236,13 @@ async def evaluate(db: AsyncSession, tenant_id: uuid.UUID, exp: Experiment) -> E
 
     evaluator_name = exp.evaluator
     _e, version = await _evaluators_for(db, tenant_id, evaluator_name)
+    if (
+        _e.kind == "judge" or evaluator_name == "judge"
+    ) and not (version.calibration or {}).get("calibrated"):
+        raise HTTPException(
+            status_code=409,
+            detail="judge evaluator is not calibrated; calibrate it before evaluating",
+        )
     config = dict(version.config)
     config.setdefault("evaluator", evaluator_name)
     config.setdefault("evaluator_version", version.version)

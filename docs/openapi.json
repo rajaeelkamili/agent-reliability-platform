@@ -1288,6 +1288,163 @@
         "title": "EvalRunRead",
         "type": "object"
       },
+      "EvaluatorCalibrationRead": {
+        "properties": {
+          "agreement": {
+            "title": "Agreement",
+            "type": "number"
+          },
+          "calibrated": {
+            "title": "Calibrated",
+            "type": "boolean"
+          },
+          "calibrated_at": {
+            "title": "Calibrated At",
+            "type": "string"
+          },
+          "confusion": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Confusion",
+            "type": "object"
+          },
+          "dataset_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Hash"
+          },
+          "dataset_id": {
+            "format": "uuid",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "evaluator": {
+            "title": "Evaluator",
+            "type": "string"
+          },
+          "evaluator_version": {
+            "title": "Evaluator Version",
+            "type": "integer"
+          },
+          "f1": {
+            "title": "F1",
+            "type": "number"
+          },
+          "min_samples": {
+            "title": "Min Samples",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          },
+          "scored": {
+            "title": "Scored",
+            "type": "integer"
+          },
+          "simulation": {
+            "title": "Simulation",
+            "type": "boolean"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "calibrated",
+          "evaluator",
+          "evaluator_version",
+          "dataset_id",
+          "dataset_hash",
+          "dataset_version",
+          "threshold",
+          "min_samples",
+          "samples",
+          "scored",
+          "skipped",
+          "errors",
+          "agreement",
+          "precision",
+          "recall",
+          "f1",
+          "confusion",
+          "model",
+          "simulation",
+          "calibrated_at"
+        ],
+        "title": "EvaluatorCalibrationRead",
+        "type": "object"
+      },
+      "EvaluatorCalibrationRequest": {
+        "properties": {
+          "dataset_id": {
+            "format": "uuid",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "min_samples": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Samples"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          }
+        },
+        "required": [
+          "dataset_id"
+        ],
+        "title": "EvaluatorCalibrationRequest",
+        "type": "object"
+      },
       "EvaluatorCreate": {
         "properties": {
           "description": {
@@ -1361,11 +1518,6 @@
       },
       "EvaluatorVersionCreate": {
         "properties": {
-          "calibration": {
-            "additionalProperties": true,
-            "title": "Calibration",
-            "type": "object"
-          },
           "code_hash": {
             "anyOf": [
               {
@@ -1476,7 +1628,7 @@
           },
           "evaluator": {
             "default": "contains",
-            "pattern": "^(exact_match|contains|token_f1|judge)$",
+            "pattern": "^(exact_match|contains|token_f1|judge|groundedness|retrieval|safety)$",
             "title": "Evaluator",
             "type": "string"
           },
@@ -5397,6 +5549,69 @@
           }
         },
         "summary": "Create Evaluator Version",
+        "tags": [
+          "evaluations"
+        ]
+      }
+    },
+    "/api/v1/evaluations/evaluators/{evaluator_id}/versions/{version_id}/calibrate": {
+      "post": {
+        "operationId": "calibrate_evaluator_version_api_v1_evaluations_evaluators__evaluator_id__versions__version_id__calibrate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluator_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluator Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluatorCalibrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluatorCalibrationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Calibrate Evaluator Version",
         "tags": [
           "evaluations"
         ]

@@ -23,7 +23,8 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 - Trace/span ingestion with parent-child relationships and cost/token aggregation.
 - Trace timeline API with self-time attribution, critical path, and orphan/incomplete warnings.
 - Model registry, datasets, and a versioned evaluator registry (`exact_match`, `contains`,
-  `token_f1`, `judge`) with per-item results and seeded bootstrap confidence intervals.
+  `token_f1`, `judge`, `groundedness`, `retrieval`, `safety`) with per-item results, seeded
+  bootstrap confidence intervals, and a judge calibration report.
 - Reproducible benchmarks with immutable dataset hashes, repeated trials, p50/p95/p99, coverage,
   error rates, and confidence intervals.
 - SLOs computed from traces with burn rate and breach evidence.
@@ -194,8 +195,8 @@ open local backend.
   retries are at-least-once and dead-lettered after `WORKER_MAX_ATTEMPTS`.
 - Retention is configured globally (`RETENTION_*`) and applied per tenant by the scheduled job or
   the admin endpoint; per-tenant overrides and legal holds are not implemented.
-- The judge evaluator is available but uncalibrated by default; calibrate it against a labelled set
-  before trusting its scores.
+- The judge evaluator is uncalibrated by default and its runs fail until the evaluator version is
+  calibrated against a labelled set (candidate answer, reference answer, and 0/1 label per item).
 - Tenant isolation is enforced in application filters and by PostgreSQL RLS on every tenant table.
   RLS only takes effect when `DATABASE_APP_URL` connects as a non-owner role; Compose provisions
   `aether_app`, while local runs that only set `DATABASE_URL` connect as the owner and bypass it.

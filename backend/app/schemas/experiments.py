@@ -16,7 +16,10 @@ class ExperimentCreate(BaseModel):
     mode: str = Field("canary", pattern="^(canary|shadow)$")
     traffic_percent: int = Field(10, ge=0, le=100)
     metric: str = Field("score_mean", pattern="^(score_mean|accuracy|latency_ms_p95)$")
-    evaluator: str = Field("contains", pattern="^(exact_match|contains|token_f1|judge)$")
+    evaluator: str = Field(
+        "contains",
+        pattern="^(exact_match|contains|token_f1|judge|groundedness|retrieval|safety)$",
+    )
     min_improvement: float = Field(0.0, ge=0.0)
     max_regression: float = Field(0.0, ge=0.0)
     trials: int = Field(1, ge=1)

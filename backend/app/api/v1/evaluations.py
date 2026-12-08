@@ -27,6 +27,8 @@ from app.schemas.evaluations import (
     EvalResultRead,
     EvalRunCreate,
     EvalRunRead,
+    EvaluatorCalibrationRead,
+    EvaluatorCalibrationRequest,
     EvaluatorCreate,
     EvaluatorRead,
     EvaluatorVersionCreate,
@@ -35,6 +37,7 @@ from app.schemas.evaluations import (
 from app.schemas.pagination import Page
 from app.services import evaluation as svc
 from app.services import evaluators as evaluator_svc
+from app.services.models import get_model
 from app.workers import dispatch
 from app.workers.queue import JOB_EVALUATE
 
@@ -147,7 +150,7 @@ async def create_evaluator_version(
         config=payload.config,
         code_hash=payload.code_hash
         or evaluator_svc.code_hash(evaluator.name, payload.version, payload.config),
-        calibration=payload.calibration,
+        calibration={},
     )
     db.add(version)
     try:
@@ -179,6 +182,51 @@ async def list_evaluator_versions(
         .order_by(EvaluatorVersion.version)
     )
     return list(result.scalars().all())
+
+
+@router.post(
+    "/evaluators/{evaluator_id}/versions/{version_id}/calibrate",
+    response_model=EvaluatorCalibrationRead,
+)
+async def calibrate_evaluator_version(
+    evaluator_id: uuid.UUID,
+    version_id: uuid.UUID,
+    payload: EvaluatorCalibrationRequest,
+    principal: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    evaluator = await db.get(Evaluator, evaluator_id)
+    if evaluator is None or evaluator.tenant_id != principal.tenant_id:
+        raise HTTPException(404, "evaluator not found")
+    version = await db.get(EvaluatorVersion, version_id)
+    if (
+        version is None
+        or version.tenant_id != principal.tenant_id
+        or version.evaluator_id != evaluator_id
+    ):
+        raise HTTPException(404, "evaluator version not found")
+    if evaluator.kind != "judge":
+        raise HTTPException(400, "calibration is only supported for judge evaluators")
+
+    dataset = await db.get(EvalDataset, payload.dataset_id)
+    if dataset is None or dataset.tenant_id != principal.tenant_id:
+        raise HTTPException(404, "dataset not found")
+    if payload.model_id is not None and await get_model(
+        db, principal.tenant_id, payload.model_id
+    ) is None:
+        raise HTTPException(404, "model not found")
+    try:
+        return await svc.calibrate_version(
+            db,
+            principal.tenant_id,
+            evaluator,
+            version,
+            dataset,
+            model_id=payload.model_id,
+            min_samples=payload.min_samples,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.post("/runs", response_model=EvalRunRead, status_code=201)

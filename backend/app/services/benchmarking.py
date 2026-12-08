@@ -161,6 +161,19 @@ async def run_benchmark(
     _evaluator, version = await evaluators.ensure_builtin_version(
         db, tenant_id, evaluator_name, evaluator_version
     )
+    if (
+        _evaluator.kind == "judge" or evaluator_name == "judge"
+    ) and not (version.calibration or {}).get("calibrated"):
+        run.status = "failed"
+        run.config = {
+            **run.config,
+            "error": "judge evaluator is not calibrated; calibrate the version before benchmarking",
+            "evaluator_calibration": version.calibration or {},
+        }
+        run.completed_at = datetime.now(UTC)
+        await db.commit()
+        await db.refresh(run)
+        return run
     eval_config = version.config
     threshold = float(eval_config.get("threshold", 1.0))
     seed = int(run.config.get("seed", 0))
@@ -182,7 +195,7 @@ async def run_benchmark(
         for item in items:
             prompt = str(item.input.get("prompt") or item.input.get("question") or item.input)
             expected = evaluators.expected_answer(item.expected)
-            if expected is None:
+            if expected is None and evaluators.reference_required(evaluator_name):
                 errors += 1
                 continue
             for trial in range(trials):
@@ -196,9 +209,12 @@ async def run_benchmark(
                     outcome = await evaluators.evaluate(
                         evaluator_name,
                         completion.text,
-                        expected,
+                        expected or "",
                         eval_config,
                         model.model_id,
+                        item_input=item.input,
+                        item_metadata=item.metadata_,
+                        expected_payload=item.expected,
                     )
                 except Exception:
                     errors += 1

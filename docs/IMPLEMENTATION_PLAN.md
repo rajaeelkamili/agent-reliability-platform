@@ -62,15 +62,20 @@ Still open in this phase:
 Implemented:
 
 - `evaluators` and `evaluator_versions` tables with code/config hashes and calibration storage.
-- Built-in deterministic/reference evaluators (`exact_match`, `contains`, `token_f1`) and a
-  provider-backed `judge` with rubric, scale, seed, and temperature.
+- Built-in deterministic/reference evaluators (`exact_match`, `contains`, `token_f1`), a
+  provider-backed `judge` with rubric, scale, seed, and temperature, plus `groundedness`,
+  `retrieval`, and `safety` evaluators.
+- Judge calibration endpoint that scores a labelled dataset and persists agreement, precision,
+  recall, F1, and confusion counts on the evaluator version; uncalibrated judge runs fail.
+- `safety` records matched categories/counts only, never the matched secret or PII value.
 - Per-item `eval_results` rows with score, pass/fail, error, and details.
 - Seeded bootstrap confidence intervals over scores.
 - Dataset content hashes and versions; a run fails if the dataset changed after creation.
-- Explicit errors for missing expected answers and provider failures; coverage is reported.
+- Explicit errors for missing expected answers, context, retrieved ids, and provider failures;
+  coverage is reported.
 
-Still open: judge calibration workflow/report, groundedness/retrieval/safety/format evaluators,
-and human feedback ingestion. The async evaluator worker landed in Phase 10.3.
+Still open: human feedback ingestion and a format/JSON-schema evaluator. The async evaluator worker
+landed in Phase 10.3.
 
 ## Phase 4 — Reproducible benchmarking (core complete)
 
@@ -275,5 +280,7 @@ windows, and validation errors.
 
 ### Remaining
 
-1. Additional evaluators (groundedness, retrieval, safety) and the judge calibration workflow.
-2. Per-tenant retention overrides and legal holds.
+1. Per-tenant retention overrides and legal holds.
+
+Completed in Phase 10.9: additional evaluators (groundedness, retrieval, safety) and the judge
+calibration workflow.
