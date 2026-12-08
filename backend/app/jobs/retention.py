@@ -19,7 +19,7 @@ from app.db.session import SessionLocal
 from app.services.retention import (
     policy_from_settings,
     purge_all_tenants,
-    purge_tenant,
+    purge_tenant_effective,
 )
 
 
@@ -29,8 +29,10 @@ async def _run(tenant_id: uuid.UUID | None, dry_run: bool) -> dict:
         return {"enabled": False, "policy": policy.as_dict()}
     async with SessionLocal() as db:
         if tenant_id is not None:
-            purged = await purge_tenant(db, tenant_id, policy, dry_run=dry_run)
-            return {"enabled": True, "dry_run": dry_run, "tenants": {str(tenant_id): purged}}
+            result = await purge_tenant_effective(
+                db, tenant_id, policy, dry_run=dry_run
+            )
+            return {"enabled": True, "dry_run": dry_run, "tenants": {str(tenant_id): result}}
         tenants = await purge_all_tenants(db, policy, dry_run=dry_run)
         return {"enabled": True, "dry_run": dry_run, "tenants": tenants}
 

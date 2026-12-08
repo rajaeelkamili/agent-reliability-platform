@@ -40,6 +40,50 @@ const existingKey = {
   status: "active",
 };
 
+const retentionPolicy = {
+  global_policy: {
+    trace_days: 30,
+    failure_days: 90,
+    eval_run_days: 180,
+    benchmark_run_days: 180,
+    routing_decision_days: 90,
+    ingest_batch_days: 7,
+    cost_recommendation_days: 180,
+  },
+  override: {
+    trace_days: null,
+    failure_days: null,
+    eval_run_days: null,
+    benchmark_run_days: null,
+    routing_decision_days: null,
+    ingest_batch_days: null,
+    cost_recommendation_days: null,
+  },
+  effective: {
+    trace_days: 30,
+    failure_days: 90,
+    eval_run_days: 180,
+    benchmark_run_days: 180,
+    routing_decision_days: 90,
+    ingest_batch_days: 7,
+    cost_recommendation_days: 180,
+  },
+  legal_hold: false,
+  legal_hold_reason: null,
+  legal_hold_set_at: null,
+  legal_hold_set_by: null,
+  updated_at: "2026-01-01T00:00:00Z",
+};
+
+function apiHandler(overrides: Record<string, unknown> = {}) {
+  return (async (path: string) => {
+    if (path === "/auth/me") return principal;
+    if (path === "/admin/retention") return retentionPolicy;
+    if (path in overrides) return overrides[path];
+    throw new Error(`unexpected request to ${path}`);
+  }) as typeof api;
+}
+
 function renderSettings() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -54,10 +98,7 @@ function renderSettings() {
 describe("Settings", () => {
   beforeEach(() => {
     vi.mocked(apiList).mockResolvedValue([existingKey]);
-    vi.mocked(api).mockImplementation((async (path: string) => {
-      if (path === "/auth/me") return principal;
-      throw new Error(`unexpected request to ${path}`);
-    }) as typeof api);
+    vi.mocked(api).mockImplementation(apiHandler());
   });
 
   it("shows the current tenant, session scopes and issued keys", async () => {
@@ -80,11 +121,7 @@ describe("Settings", () => {
       key: "aeth_new_secret",
       scopes: ["read", "ingest"],
     };
-    vi.mocked(api).mockImplementation((async (path: string) => {
-      if (path === "/auth/me") return principal;
-      if (path === "/auth/keys") return created;
-      throw new Error(`unexpected request to ${path}`);
-    }) as typeof api);
+    vi.mocked(api).mockImplementation(apiHandler({ "/auth/keys": created }));
 
     const user = userEvent.setup();
     renderSettings();
@@ -113,15 +150,48 @@ describe("Settings", () => {
   });
 
   it("explains the read-only state for non-admin keys", async () => {
-    vi.mocked(api).mockImplementation((async (path: string) => {
-      if (path === "/auth/me") return { ...principal, scopes: ["read"] };
-      throw new Error(`unexpected request to ${path}`);
-    }) as typeof api);
+    vi.mocked(api).mockImplementation(
+      (async (path: string) => {
+        if (path === "/auth/me") return { ...principal, scopes: ["read"] };
+        if (path === "/admin/retention") return retentionPolicy;
+        throw new Error(`unexpected request to ${path}`);
+      }) as typeof api,
+    );
 
     renderSettings();
 
     expect(await screen.findByText("Read-only session")).toBeInTheDocument();
     expect(screen.queryByText("Create a key")).not.toBeInTheDocument();
     expect(apiList).not.toHaveBeenCalled();
+  });
+
+  it("saves a retention override and keeps unmentioned windows inherited", async () => {
+    vi.mocked(api).mockImplementation(apiHandler());
+
+    const user = userEvent.setup();
+    renderSettings();
+
+    const traces = await screen.findByLabelText("Traces");
+    await user.type(traces, "45");
+    await user.click(screen.getByRole("button", { name: /save policy/i }));
+
+    await waitFor(() => {
+      expect(api).toHaveBeenCalledWith(
+        "/admin/retention",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({
+            trace_days: 45,
+            failure_days: null,
+            eval_run_days: null,
+            benchmark_run_days: null,
+            routing_decision_days: null,
+            ingest_batch_days: null,
+            cost_recommendation_days: null,
+          }),
+        }),
+      );
+    });
+    expect(await screen.findByText("Retention policy saved.")).toBeInTheDocument();
   });
 });

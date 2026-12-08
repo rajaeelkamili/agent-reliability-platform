@@ -46,9 +46,13 @@
 - Preview: `python -m app.jobs.retention --dry-run` or `POST /api/v1/admin/retention/run`
   with `{ "dry_run": true }`.
 - Apply: set `RETENTION_ENABLED=true` and run the job on a schedule (daily recommended).
-- Windows are global (`RETENTION_TRACE_DAYS`, `RETENTION_EVAL_RUN_DAYS`, ...); a value `<= 0`
-  keeps that table forever. Registry and governance rows (models, datasets, evaluators, SLOs,
-  budgets) are never purged.
+- Global defaults come from `RETENTION_*` (`RETENTION_TRACE_DAYS`, `RETENTION_EVAL_RUN_DAYS`, ...);
+  a value `<= 0` keeps that table forever. A tenant can override any window through
+  `PATCH /api/v1/admin/retention`; `null` inherits the global value and `0` keeps forever.
+- The Settings console exposes the same overrides, a preview, a run-now action and the legal hold.
+- Legal hold blocks every deletion for that tenant until released and records the reason, actor and
+  timestamp. `run` reports `legal_hold=true` and zero counts.
+- Registry and governance rows (models, datasets, evaluators, SLOs, budgets) are never purged.
 - Deleting a trace cascades its spans and failures.
 
 ## Monitoring stack

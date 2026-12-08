@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -48,6 +48,50 @@ class Project(Base):
     )
 
     tenant: Mapped[Tenant] = relationship(back_populates="projects")
+
+
+class TenantRetentionPolicy(Base):
+    """Per-tenant retention overrides and legal hold.
+
+    A null override inherits the global setting. An override of 0 keeps that table
+    forever; a positive override is a day window. Legal hold blocks all purging for
+    the tenant until it is released.
+    """
+
+    __tablename__ = "retention_policies"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    trace_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    failure_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    eval_run_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    benchmark_run_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    routing_decision_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ingest_batch_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cost_recommendation_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    legal_hold: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    legal_hold_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    legal_hold_set_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    legal_hold_set_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
 
 
 class ApiKey(Base):

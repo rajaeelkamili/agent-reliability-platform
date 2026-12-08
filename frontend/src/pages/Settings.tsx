@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Database,
   KeyRound,
   Lock,
   LogOut,
   Plus,
   RefreshCw,
   RotateCw,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   AlertTriangle,
@@ -64,6 +66,44 @@ const scopeHelp: Record<string, string> = {
   read: "Read dashboards and runs",
   admin: "Manage keys and configuration",
 };
+
+type RetentionPolicyResponse = {
+  global_policy: Record<string, number | null>;
+  override: Record<string, number | null>;
+  effective: Record<string, number | null>;
+  legal_hold: boolean;
+  legal_hold_reason: string | null;
+  legal_hold_set_at: string | null;
+  legal_hold_set_by: string | null;
+  updated_at: string | null;
+};
+
+type RetentionRunResponse = {
+  dry_run: boolean;
+  policy: Record<string, number | null>;
+  purged: Record<string, number>;
+  legal_hold: boolean;
+  legal_hold_reason: string | null;
+};
+
+const RETENTION_FIELDS: Array<{ key: string; label: string; hint: string }> = [
+  { key: "trace_days", label: "Traces", hint: "Traces and cascading spans" },
+  { key: "failure_days", label: "Failures", hint: "Detected failure records" },
+  { key: "eval_run_days", label: "Evaluation runs", hint: "Run results and scores" },
+  { key: "benchmark_run_days", label: "Benchmark runs", hint: "Benchmark results" },
+  { key: "routing_decision_days", label: "Routing decisions", hint: "Router audit trail" },
+  { key: "ingest_batch_days", label: "Ingest batches", hint: "Idempotency records" },
+  {
+    key: "cost_recommendation_days",
+    label: "Cost recommendations",
+    hint: "Resolved recommendations",
+  },
+];
+
+function retentionValue(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "keep forever";
+  return value === 0 ? "keep forever" : `${value} days`;
+}
 
 function SecretPanel({ created, onDismiss }: { created: ApiKeyCreated; onDismiss: () => void }) {
   const current = getStoredApiKey();
@@ -168,6 +208,103 @@ export default function Settings() {
       invalidate();
     },
     onError: (err) => setError(err instanceof Error ? err.message : "Could not rotate the key."),
+  });
+
+  const canRead = Boolean(me?.scopes.some((scope) => scope === "read" || scope === "admin"));
+
+  const retention = useQuery<RetentionPolicyResponse>({
+    queryKey: ["retention"],
+    queryFn: () => api("/admin/retention"),
+    enabled: canRead,
+    retry: false,
+  });
+
+  const [retentionDraft, setRetentionDraft] = useState<Record<string, string>>({});
+  const [retentionSyncedAt, setRetentionSyncedAt] = useState<string | null>(null);
+  const [holdReason, setHoldReason] = useState("");
+  const [retentionNotice, setRetentionNotice] = useState<string | null>(null);
+  const [retentionError, setRetentionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!retention.data) return;
+    // Only re-seed the form when the stored policy changes, so a background
+    // refetch does not discard edits that are still in progress.
+    const stamp = retention.data.updated_at ?? "none";
+    if (retentionSyncedAt === stamp) return;
+    setRetentionDraft(
+      Object.fromEntries(
+        RETENTION_FIELDS.map(({ key }) => {
+          const value = retention.data?.override[key];
+          return [key, value === null || value === undefined ? "" : String(value)];
+        }),
+      ),
+    );
+    setHoldReason(retention.data.legal_hold_reason ?? "");
+    setRetentionSyncedAt(stamp);
+  }, [retention.data, retentionSyncedAt]);
+
+  const saveRetention = useMutation({
+    mutationFn: () =>
+      api<RetentionPolicyResponse>("/admin/retention", {
+        method: "PATCH",
+        body: JSON.stringify(
+          Object.fromEntries(
+            RETENTION_FIELDS.map(({ key }) => {
+              const raw = (retentionDraft[key] ?? "").trim();
+              return [key, raw === "" ? null : Number(raw)];
+            }),
+          ),
+        ),
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(["retention"], data);
+      setRetentionNotice("Retention policy saved.");
+      setRetentionError(null);
+    },
+    onError: (err) =>
+      setRetentionError(err instanceof Error ? err.message : "Could not save the policy."),
+  });
+
+  const setLegalHold = useMutation({
+    mutationFn: (hold: boolean) =>
+      api<RetentionPolicyResponse>("/admin/retention", {
+        method: "PATCH",
+        body: JSON.stringify({
+          legal_hold: hold,
+          legal_hold_reason: hold ? holdReason.trim() || null : null,
+        }),
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(["retention"], data);
+      setRetentionNotice(data.legal_hold ? "Legal hold applied." : "Legal hold released.");
+      setRetentionError(null);
+    },
+    onError: (err) =>
+      setRetentionError(err instanceof Error ? err.message : "Could not change the legal hold."),
+  });
+
+  const runRetention = useMutation({
+    mutationFn: (dryRun: boolean) =>
+      api<RetentionRunResponse>("/admin/retention/run", {
+        method: "POST",
+        body: JSON.stringify({ dry_run: dryRun }),
+      }),
+    onSuccess: (data) => {
+      if (data.legal_hold) {
+        setRetentionNotice("Legal hold is active; nothing was deleted.");
+        setRetentionError(null);
+        return;
+      }
+      const total = Object.values(data.purged).reduce((sum, count) => sum + count, 0);
+      setRetentionNotice(
+        data.dry_run
+          ? `Preview: ${total} row${total === 1 ? "" : "s"} would be deleted.`
+          : `Deleted ${total} row${total === 1 ? "" : "s"}.`,
+      );
+      setRetentionError(null);
+    },
+    onError: (err) =>
+      setRetentionError(err instanceof Error ? err.message : "Could not run retention."),
   });
 
   if (meLoading) return <PageSkeleton />;
@@ -457,6 +594,194 @@ export default function Settings() {
             </div>
           </Card>
         </div>
+      )}
+
+      {canRead && (
+        <Card>
+          <CardHeader
+            title="Data retention"
+            description="Operational history only. Registry and governance records are never purged."
+            action={
+              <Badge tone={retention.data?.legal_hold ? "danger" : "neutral"}>
+                {retention.data?.legal_hold ? "legal hold" : "no hold"}
+              </Badge>
+            }
+          />
+          <div className="space-y-5 p-5">
+            {retention.isError ? (
+              <p className="rounded-xl border border-danger-100 bg-danger-50 px-4 py-3 text-xs text-danger-700">
+                Retention policy is unavailable. Read scope is required.
+              </p>
+            ) : retention.isLoading || !retention.data ? (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {RETENTION_FIELDS.map(({ key }) => (
+                  <div key={key} className="h-16 animate-pulse rounded-lg bg-ink-100/70" />
+                ))}
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  {RETENTION_FIELDS.map(({ key, label, hint }) => {
+                    const globalValue = retention.data?.global_policy[key];
+                    const effectiveValue = retention.data?.effective[key];
+                    return (
+                      <div key={key}>
+                        <label
+                          htmlFor={`retention-${key}`}
+                          className="mb-1.5 block text-xs font-medium text-ink-600"
+                        >
+                          {label}
+                        </label>
+                        {isAdmin ? (
+                          <input
+                            id={`retention-${key}`}
+                            type="number"
+                            min={0}
+                            className="field"
+                            placeholder={`inherit (${retentionValue(globalValue)})`}
+                            value={retentionDraft[key] ?? ""}
+                            onChange={(event) =>
+                              setRetentionDraft((current) => ({
+                                ...current,
+                                [key]: event.target.value,
+                              }))
+                            }
+                          />
+                        ) : (
+                          <p className="text-sm font-semibold text-ink-800">
+                            {retentionValue(effectiveValue)}
+                          </p>
+                        )}
+                        <p className="mt-1 text-[10px] text-ink-400">
+                          {hint} · global {retentionValue(globalValue)}
+                          {isAdmin && ` · effective ${retentionValue(effectiveValue)}`}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className={cn(
+                    "rounded-xl border p-4",
+                    retention.data.legal_hold
+                      ? "border-danger-100 bg-danger-50/60"
+                      : "border-line bg-ink-50/40",
+                  )}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <span
+                        className={cn(
+                          "grid h-8 w-8 shrink-0 place-items-center rounded-lg",
+                          retention.data.legal_hold
+                            ? "bg-danger-100 text-danger-600"
+                            : "bg-ink-100 text-ink-500",
+                        )}
+                      >
+                        <ShieldAlert size={15} />
+                      </span>
+                      <div>
+                        <p className="text-xs font-semibold text-ink-800">Legal hold</p>
+                        <p className="mt-0.5 text-[11px] text-ink-400">
+                          Blocks all deletion for this tenant until released. Use for litigation,
+                          audits or an active investigation.
+                        </p>
+                        {retention.data.legal_hold && (
+                          <p className="mt-1.5 text-[11px] text-danger-700">
+                            {retention.data.legal_hold_reason ?? "No reason recorded"} · set{" "}
+                            {retention.data.legal_hold_set_at
+                              ? fmtDate(retention.data.legal_hold_set_at)
+                              : "—"}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    {isAdmin && (
+                      <Button
+                        size="sm"
+                        variant={retention.data.legal_hold ? "secondary" : "danger"}
+                        loading={setLegalHold.isPending}
+                        onClick={() => {
+                          if (
+                            !retention.data?.legal_hold &&
+                            !window.confirm(
+                              "Apply a legal hold? Retention runs will delete nothing until it is released.",
+                            )
+                          ) {
+                            return;
+                          }
+                          setLegalHold.mutate(!retention.data?.legal_hold);
+                        }}
+                      >
+                        {retention.data.legal_hold ? "Release hold" : "Apply hold"}
+                      </Button>
+                    )}
+                  </div>
+                  {isAdmin && !retention.data.legal_hold && (
+                    <input
+                      value={holdReason}
+                      onChange={(event) => setHoldReason(event.target.value)}
+                      placeholder="Reason (optional): case reference, auditor, ..."
+                      maxLength={255}
+                      className="field mt-3"
+                    />
+                  )}
+                </div>
+
+                {(retentionNotice || retentionError) && (
+                  <p
+                    className={cn(
+                      "rounded-xl px-4 py-2.5 text-xs",
+                      retentionError
+                        ? "border border-danger-100 bg-danger-50 text-danger-700"
+                        : "border border-line bg-ink-50 text-ink-600",
+                    )}
+                  >
+                    {retentionError ?? retentionNotice}
+                  </p>
+                )}
+
+                {isAdmin && (
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Button
+                      variant="ghost"
+                      loading={runRetention.isPending && runRetention.variables === true}
+                      disabled={runRetention.isPending}
+                      onClick={() => runRetention.mutate(true)}
+                    >
+                      <RefreshCw size={14} />
+                      Preview
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      loading={runRetention.isPending && runRetention.variables === false}
+                      disabled={runRetention.isPending || retention.data.legal_hold}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Delete all rows older than the effective windows? This cannot be undone.",
+                          )
+                        ) {
+                          runRetention.mutate(false);
+                        }
+                      }}
+                    >
+                      <Database size={14} />
+                      Run now
+                    </Button>
+                    <Button
+                      loading={saveRetention.isPending}
+                      onClick={() => saveRetention.mutate()}
+                    >
+                      Save policy
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </Card>
       )}
 
       <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">

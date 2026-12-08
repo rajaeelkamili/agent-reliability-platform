@@ -17,7 +17,7 @@ from app.models.entities import (
     LLMModel,
     RoutingDecision,
 )
-from app.models.tenancy import ApiKey, Project, Tenant
+from app.models.tenancy import ApiKey, Project, Tenant, TenantRetentionPolicy
 from app.models.trace import AgentTrace, Span
 
 __all__ = [
@@ -43,4 +43,5 @@ __all__ = [
     "SLO",
     "Span",
     "Tenant",
+    "TenantRetentionPolicy",
 ]

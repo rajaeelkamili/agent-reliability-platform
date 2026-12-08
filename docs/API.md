@@ -300,7 +300,12 @@ counts. Budget status reports spend, remaining budget, utilization, and `ok`/`wa
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/admin/retention/run` | admin | Apply retention to the caller's tenant; `{ "dry_run": true }` counts only |
+| GET | `/admin/retention` | read | Tenant retention overrides, effective windows and legal-hold state |
+| PATCH | `/admin/retention` | admin | Update overrides or legal hold; omitted fields are unchanged, `null` clears an override, `0` keeps a table forever |
+| POST | `/admin/retention/run` | admin | Apply the tenant's effective retention; `{ "dry_run": true }` counts only |
+
+A legal hold makes `run` delete nothing and returns `legal_hold=true`. The scheduled
+`python -m app.jobs.retention` job applies the same per-tenant resolution.
 
 With `ASYNC_EXECUTION=true`, run execution returns `202` and `status="queued"`, and a
 `python -m app.workers.worker` process consumes the job. The default remains synchronous so the

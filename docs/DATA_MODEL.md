@@ -17,6 +17,7 @@
 | `tenants` | `id`, `slug` unique, `is_active` | Root of isolation |
 | `projects` | `id`, `tenant_id`, `slug` | Unique `(tenant_id, slug)` |
 | `api_keys` | `tenant_id`, `project_id`, `key_prefix`, `key_hash` unique, `scopes`, `revoked_at`, `expires_at` | Raw key never stored |
+| `retention_policies` | `tenant_id` unique, per-table day overrides, `legal_hold`, `legal_hold_reason`, `legal_hold_set_at/by` | Null override inherits the global window; `0` keeps forever |
 
 ### Telemetry
 
@@ -72,6 +73,7 @@ erDiagram
   AGENT_TRACES ||--o{ FAILURES : explains
   TENANTS ||--o{ ROUTING_DECISIONS : records
   TENANTS ||--o{ COST_RECOMMENDATIONS : records
+  TENANTS ||--o| RETENTION_POLICIES : configures
 ```
 
 ## Planned tables (Phases 2–7)
@@ -81,7 +83,6 @@ erDiagram
 - `spend_events` — per-call spend records (budgets currently aggregate trace totals).
 - `config_changes`, `deployments` — RCA correlation.
 - `audit_events` — immutable control-plane history.
-- `retention_policies` — per-tenant retention and legal hold.
 
 ## Retention
 

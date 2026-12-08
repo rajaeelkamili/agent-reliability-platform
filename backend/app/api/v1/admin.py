@@ -1,15 +1,70 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.auth import Principal, require_admin
+from app.core.auth import Principal, require_admin, require_read
 from app.db.session import get_db
-from app.schemas.admin import RetentionRunRequest, RetentionRunResponse
-from app.services.retention import policy_from_settings, purge_tenant
+from app.schemas.admin import (
+    RetentionPolicyResponse,
+    RetentionPolicyUpdate,
+    RetentionRunRequest,
+    RetentionRunResponse,
+)
+from app.services.retention import (
+    POLICY_FIELDS,
+    get_or_create_policy,
+    get_policy_row,
+    policy_from_settings,
+    policy_status,
+    purge_tenant_effective,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+@router.get("/retention", response_model=RetentionPolicyResponse)
+async def get_retention_policy(
+    principal: Principal = Depends(require_read),
+    db: AsyncSession = Depends(get_db),
+):
+    row = await get_policy_row(db, principal.tenant_id)
+    return policy_status(policy_from_settings(settings), row)
+
+
+@router.patch("/retention", response_model=RetentionPolicyResponse)
+async def update_retention_policy(
+    payload: RetentionPolicyUpdate,
+    principal: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    updates = payload.model_dump(exclude_unset=True)
+    row = await get_or_create_policy(db, principal.tenant_id)
+
+    for field in POLICY_FIELDS:
+        if field in updates:
+            setattr(row, field, updates[field])
+
+    if "legal_hold" in updates and updates["legal_hold"] is not None:
+        hold = bool(updates["legal_hold"])
+        if hold and not row.legal_hold:
+            row.legal_hold_set_at = datetime.now(UTC)
+            row.legal_hold_set_by = str(principal.api_key_id or "admin")
+        elif not hold:
+            row.legal_hold_set_at = None
+            row.legal_hold_set_by = None
+            row.legal_hold_reason = None
+        row.legal_hold = hold
+
+    if "legal_hold_reason" in updates and row.legal_hold:
+        row.legal_hold_reason = updates["legal_hold_reason"]
+
+    await db.commit()
+    await db.refresh(row)
+    return policy_status(policy_from_settings(settings), row)
 
 
 @router.post("/retention/run", response_model=RetentionRunResponse)
@@ -18,12 +73,23 @@ async def run_retention(
     principal: Principal = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """Apply the configured retention windows to the caller's tenant.
+    """Apply the tenant's effective retention windows.
 
     The scheduled job (`python -m app.jobs.retention`) is gated by
     `RETENTION_ENABLED`; this endpoint is an explicit admin action and always runs.
+    A legal hold returns zero purges for every table.
     """
-    policy = policy_from_settings(settings)
     dry_run = payload.dry_run if payload else False
-    purged = await purge_tenant(db, principal.tenant_id, policy, dry_run=dry_run)
-    return RetentionRunResponse(dry_run=dry_run, policy=policy.as_dict(), purged=purged)
+    result = await purge_tenant_effective(
+        db,
+        principal.tenant_id,
+        policy_from_settings(settings),
+        dry_run=dry_run,
+    )
+    return RetentionRunResponse(
+        dry_run=dry_run,
+        policy=result["policy"],
+        purged=result["counts"],
+        legal_hold=result["legal_hold"],
+        legal_hold_reason=result["legal_hold_reason"],
+    )

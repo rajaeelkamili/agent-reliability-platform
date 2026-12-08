@@ -24,7 +24,18 @@ from app.models.entities import (
     IngestBatch,
     RoutingDecision,
 )
+from app.models.tenancy import TenantRetentionPolicy
 from app.models.trace import AgentTrace
+
+POLICY_FIELDS = (
+    "trace_days",
+    "failure_days",
+    "eval_run_days",
+    "benchmark_run_days",
+    "routing_decision_days",
+    "ingest_batch_days",
+    "cost_recommendation_days",
+)
 
 
 @dataclass(frozen=True)
@@ -60,6 +71,65 @@ def policy_from_settings(settings: Any) -> RetentionPolicy:
         ingest_batch_days=_days(settings.retention_ingest_batch_days),
         cost_recommendation_days=_days(settings.retention_cost_recommendation_days),
     )
+
+
+async def get_policy_row(
+    db: AsyncSession, tenant_id: uuid.UUID
+) -> TenantRetentionPolicy | None:
+    return (
+        await db.execute(
+            select(TenantRetentionPolicy).where(
+                TenantRetentionPolicy.tenant_id == tenant_id
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def get_or_create_policy(
+    db: AsyncSession, tenant_id: uuid.UUID
+) -> TenantRetentionPolicy:
+    row = await get_policy_row(db, tenant_id)
+    if row is None:
+        row = TenantRetentionPolicy(tenant_id=tenant_id)
+        db.add(row)
+        await db.flush()
+    return row
+
+
+def resolve_policy(
+    global_policy: RetentionPolicy, row: TenantRetentionPolicy | None
+) -> RetentionPolicy:
+    """Apply tenant overrides on top of the global policy.
+
+    `None` inherits, `0` keeps forever, and a positive value is the day window.
+    """
+
+    def _pick(field: str) -> int | None:
+        override = getattr(row, field) if row is not None else None
+        if override is None:
+            return getattr(global_policy, field)
+        return override if override > 0 else None
+
+    return RetentionPolicy(**{field: _pick(field) for field in POLICY_FIELDS})
+
+
+def policy_status(
+    global_policy: RetentionPolicy, row: TenantRetentionPolicy | None
+) -> dict[str, Any]:
+    effective = resolve_policy(global_policy, row)
+    return {
+        "global_policy": global_policy.as_dict(),
+        "override": {
+            field: getattr(row, field) if row is not None else None
+            for field in POLICY_FIELDS
+        },
+        "effective": effective.as_dict(),
+        "legal_hold": bool(row.legal_hold) if row is not None else False,
+        "legal_hold_reason": row.legal_hold_reason if row is not None else None,
+        "legal_hold_set_at": row.legal_hold_set_at if row is not None else None,
+        "legal_hold_set_by": row.legal_hold_set_by if row is not None else None,
+        "updated_at": row.updated_at if row is not None else None,
+    }
 
 
 async def _purge(
@@ -100,11 +170,13 @@ async def purge_tenant(
     *,
     now: datetime | None = None,
     dry_run: bool = False,
+    legal_hold: bool = False,
 ) -> dict[str, int]:
     """Delete operational rows older than the policy window for one tenant.
 
     Returns a per-table count of rows that were (or would be) deleted. The caller
-    owns the transaction; this function commits on success.
+    owns the transaction; this function commits on success. A legal hold short-circuits
+    the purge and reports zero for every table.
     """
     now = now or datetime.now(UTC)
     counts: dict[str, int] = {}
@@ -134,6 +206,10 @@ async def purge_tenant(
         ),
     )
 
+    if legal_hold:
+        await db.rollback()
+        return {entry[0]: 0 for entry in plan}
+
     for label, model, column, days, criteria in plan:
         if days is None:
             counts[label] = 0
@@ -148,16 +224,53 @@ async def purge_tenant(
     return counts
 
 
+async def purge_tenant_effective(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    global_policy: RetentionPolicy,
+    *,
+    now: datetime | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Resolve a tenant's overrides and legal hold, then purge (or count)."""
+    await set_tenant_context(db, tenant_id)
+    row = await get_policy_row(db, tenant_id)
+    effective = resolve_policy(global_policy, row)
+    # Snapshot the row before purging: purge_tenant rolls back (dry run) or commits,
+    # and a rollback expires loaded attributes, so a later lazy access would raise.
+    override = {
+        field: getattr(row, field) if row is not None else None
+        for field in POLICY_FIELDS
+    }
+    legal_hold = bool(row.legal_hold) if row is not None else False
+    legal_hold_reason = row.legal_hold_reason if row is not None else None
+    counts = await purge_tenant(
+        db,
+        tenant_id,
+        effective,
+        now=now,
+        dry_run=dry_run,
+        legal_hold=legal_hold,
+    )
+    return {
+        "counts": counts,
+        "policy": effective.as_dict(),
+        "override": override,
+        "legal_hold": legal_hold,
+        "legal_hold_reason": legal_hold_reason,
+    }
+
+
 async def purge_all_tenants(
     db: AsyncSession, policy: RetentionPolicy, *, now: datetime | None = None, dry_run: bool = False
-) -> dict[str, dict[str, int]]:
+) -> dict[str, dict[str, Any]]:
     """Run retention for every tenant. Used by the scheduled job."""
     from app.models.tenancy import Tenant
 
     tenant_ids = list((await db.execute(select(Tenant.id))).scalars().all())
-    results: dict[str, dict[str, int]] = {}
+    results: dict[str, dict[str, Any]] = {}
     for tenant_id in tenant_ids:
-        results[str(tenant_id)] = await purge_tenant(
+        results[str(tenant_id)] = await purge_tenant_effective(
             db, tenant_id, policy, now=now, dry_run=dry_run
         )
     return results

@@ -193,8 +193,9 @@ open local backend.
 - Ingestion and evaluation/benchmark runs are synchronous by default. Set `ASYNC_INGESTION=true` or
   `ASYNC_EXECUTION=true` to queue them. Queued ingestion keeps the request payload in PostgreSQL;
   retries are at-least-once and dead-lettered after `WORKER_MAX_ATTEMPTS`.
-- Retention is configured globally (`RETENTION_*`) and applied per tenant by the scheduled job or
-  the admin endpoint; per-tenant overrides and legal holds are not implemented.
+- Retention uses global `RETENTION_*` defaults; each tenant can override any window or set a legal
+  hold through `GET/PATCH /api/v1/admin/retention` and the Settings console. The scheduled job and
+  the admin run both apply the tenant's effective policy.
 - The judge evaluator is uncalibrated by default and its runs fail until the evaluator version is
   calibrated against a labelled set (candidate answer, reference answer, and 0/1 label per item).
 - Tenant isolation is enforced in application filters and by PostgreSQL RLS on every tenant table.

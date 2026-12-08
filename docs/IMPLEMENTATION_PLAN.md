@@ -278,9 +278,20 @@ windows, and validation errors.
   request rate by path, p95 latency, 5xx ratio, worker outcomes and duration, and process memory.
   The worker serves its metrics on `WORKER_METRICS_PORT` (9100).
 
+### 10.10 Per-tenant retention and legal holds (complete)
+
+- Migration `9c1d2e3f4a56` adds `retention_policies`, one row per tenant, with RLS and the same
+  `aether_app` grant as the other domain tables.
+- Each operational table has an optional day override. `null` inherits the global `RETENTION_*`
+  value, `0` keeps that table forever, and a positive value is the tenant window.
+- `GET/PATCH /api/v1/admin/retention` read and update the policy; the effective policy resolves
+  override over global. The scheduled job and admin run both apply it per tenant.
+- Legal hold records reason, actor and timestamp and makes every purge a no-op until released.
+- The Settings console shows global/effective windows, edits overrides, previews or runs retention,
+  and applies/releases the hold.
+- Covered by `tests/test_retention.py` (override extend/shorten, keep-forever, hold, tenant
+  scoping, patch semantics, scheduled job).
+
 ### Remaining
 
-1. Per-tenant retention overrides and legal holds.
-
-Completed in Phase 10.9: additional evaluators (groundedness, retrieval, safety) and the judge
-calibration workflow.
+None in the current Phase 10 scope.

@@ -3130,6 +3130,227 @@
         "title": "RCAReport",
         "type": "object"
       },
+      "RetentionPolicyResponse": {
+        "properties": {
+          "effective": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Effective",
+            "type": "object"
+          },
+          "global_policy": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Global Policy",
+            "type": "object"
+          },
+          "legal_hold": {
+            "title": "Legal Hold",
+            "type": "boolean"
+          },
+          "legal_hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Hold Reason"
+          },
+          "legal_hold_set_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Hold Set At"
+          },
+          "legal_hold_set_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Hold Set By"
+          },
+          "override": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Override",
+            "type": "object"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "global_policy",
+          "override",
+          "effective",
+          "legal_hold",
+          "legal_hold_reason",
+          "legal_hold_set_at",
+          "legal_hold_set_by",
+          "updated_at"
+        ],
+        "title": "RetentionPolicyResponse",
+        "type": "object"
+      },
+      "RetentionPolicyUpdate": {
+        "description": "Patch fields for a tenant retention policy.\n\nOmitted fields are left unchanged. Explicit `null` clears an override and\ninherits the global value. `0` keeps that table forever.",
+        "properties": {
+          "benchmark_run_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Run Days"
+          },
+          "cost_recommendation_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Recommendation Days"
+          },
+          "eval_run_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eval Run Days"
+          },
+          "failure_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Days"
+          },
+          "ingest_batch_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingest Batch Days"
+          },
+          "legal_hold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Hold"
+          },
+          "legal_hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Hold Reason"
+          },
+          "routing_decision_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routing Decision Days"
+          },
+          "trace_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Days"
+          }
+        },
+        "title": "RetentionPolicyUpdate",
+        "type": "object"
+      },
       "RetentionRunRequest": {
         "properties": {
           "dry_run": {
@@ -3146,6 +3367,22 @@
           "dry_run": {
             "title": "Dry Run",
             "type": "boolean"
+          },
+          "legal_hold": {
+            "default": false,
+            "title": "Legal Hold",
+            "type": "boolean"
+          },
+          "legal_hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Hold Reason"
           },
           "policy": {
             "additionalProperties": true,
@@ -4449,9 +4686,69 @@
         "summary": "Root"
       }
     },
+    "/api/v1/admin/retention": {
+      "get": {
+        "operationId": "get_retention_policy_api_v1_admin_retention_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPolicyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Retention Policy",
+        "tags": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "operationId": "update_retention_policy_api_v1_admin_retention_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionPolicyUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPolicyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Retention Policy",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/retention/run": {
       "post": {
-        "description": "Apply the configured retention windows to the caller's tenant.\n\nThe scheduled job (`python -m app.jobs.retention`) is gated by\n`RETENTION_ENABLED`; this endpoint is an explicit admin action and always runs.",
+        "description": "Apply the tenant's effective retention windows.\n\nThe scheduled job (`python -m app.jobs.retention`) is gated by\n`RETENTION_ENABLED`; this endpoint is an explicit admin action and always runs.\nA legal hold returns zero purges for every table.",
         "operationId": "run_retention_api_v1_admin_retention_run_post",
         "requestBody": {
           "content": {
