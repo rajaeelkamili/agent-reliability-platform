@@ -10,7 +10,8 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 > trace ingestion, OTLP/HTTP ingestion at `/api/v1/otlp/v1/traces` (plus the SDK's
 > `AetherSpanExporter`), a Redis-backed worker for ingestion, evaluation and benchmark runs with
 > retries and a dead-letter stream, a configurable
-> retention job, PostgreSQL row-level security with a non-owner runtime role, and a full React
+> retention job with per-tenant overrides and legal holds, an append-only audit trail,
+> PostgreSQL row-level security with a non-owner runtime role, and a full React
 > console covering every domain. Synchronous execution remains the default. See
 > [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Simulations are labelled; no
 > performance numbers are fabricated.

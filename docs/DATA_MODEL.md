@@ -18,6 +18,7 @@
 | `projects` | `id`, `tenant_id`, `slug` | Unique `(tenant_id, slug)` |
 | `api_keys` | `tenant_id`, `project_id`, `key_prefix`, `key_hash` unique, `scopes`, `revoked_at`, `expires_at` | Raw key never stored |
 | `retention_policies` | `tenant_id` unique, per-table day overrides, `legal_hold`, `legal_hold_reason`, `legal_hold_set_at/by` | Null override inherits the global window; `0` keeps forever |
+| `audit_events` | `tenant_id`, `actor`, `actor_key_id`, `action`, `resource_type`, `resource_id`, `metadata`, `created_at` | Append-only; runtime role has SELECT/INSERT only |
 
 ### Telemetry
 
@@ -74,19 +75,20 @@ erDiagram
   TENANTS ||--o{ ROUTING_DECISIONS : records
   TENANTS ||--o{ COST_RECOMMENDATIONS : records
   TENANTS ||--o| RETENTION_POLICIES : configures
+  TENANTS ||--o{ AUDIT_EVENTS : records
 ```
 
-## Planned tables (Phases 2–7)
+## Planned tables
 
 - `span_events` — retries, tool calls, retrieval events, model call details.
 - `dataset_versions` — immutable snapshots (content hashes exist; snapshots do not).
 - `spend_events` — per-call spend records (budgets currently aggregate trace totals).
 - `config_changes`, `deployments` — RCA correlation.
-- `audit_events` — immutable control-plane history.
 
 ## Retention
 
-- v1 target: traces/spans 30 days hot, 180 days cold; aggregates retained longer.
-- Large payloads move to object storage by reference.
-- Retention is a scheduled job with an audit record per run.
-- No automatic deletion is enabled until the policy is implemented and tested.
+- Operational history is purged by the scheduled job and the admin endpoint using global
+  `RETENTION_*` defaults plus optional per-tenant overrides; a legal hold blocks deletion.
+- Traces cascade to spans and failures; registry and governance rows are kept.
+- `audit_events` records each retention run and policy change and is never purged.
+- Large payloads move to object storage by reference (not yet implemented).

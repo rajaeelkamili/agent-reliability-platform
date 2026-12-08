@@ -19,6 +19,7 @@ from app.schemas.auth import (
 )
 from app.schemas.pagination import Page
 from app.services import api_keys as svc
+from app.services.audit import actor_from
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -90,6 +91,7 @@ async def create_key(
         name=payload.name,
         scopes=scopes,
         expires_in_days=payload.expires_in_days,
+        audit_actor=actor_from(principal),
     )
     return _created(key, raw)
 
@@ -101,7 +103,7 @@ async def revoke_key(
     db: AsyncSession = Depends(get_db),
 ):
     key = await svc.get_tenant_key(db, principal.tenant_id, key_id)
-    key = await svc.revoke_key(db, key)
+    key = await svc.revoke_key(db, key, audit_actor=actor_from(principal))
     return _read(key)
 
 
@@ -114,5 +116,5 @@ async def rotate_key(
     key = await svc.get_tenant_key(db, principal.tenant_id, key_id)
     if key.revoked_at is not None:
         raise HTTPException(409, "API key is already revoked")
-    replacement, raw = await svc.rotate_key(db, key)
+    replacement, raw = await svc.rotate_key(db, key, audit_actor=actor_from(principal))
     return _created(replacement, raw)

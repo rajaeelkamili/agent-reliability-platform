@@ -292,6 +292,19 @@ windows, and validation errors.
 - Covered by `tests/test_retention.py` (override extend/shorten, keep-forever, hold, tenant
   scoping, patch semantics, scheduled job).
 
+### 10.11 Immutable audit trail (complete)
+
+- Migration `3f8a1b2c4d57` adds `audit_events` (tenant-scoped, RLS) and revokes `UPDATE`/`DELETE`
+  from the `aether_app` runtime role, so history is append-only at the database layer.
+- `app/services/audit.py` writes events in the caller's transaction; actors are described as
+  `api_key:<id>`, `bootstrap` or `system:retention-job` without exposing key material.
+- Recorded: API-key create/rotate/revoke, retention policy updates, and every retention run
+  (manual or scheduled) with dry-run, legal-hold and per-table counts.
+- `GET /api/v1/audit` lists events newest first with `action`, `resource_type` and `resource_id`
+  filters; the Settings console shows the latest ten.
+- Covered by `tests/test_audit.py` (key lifecycle, policy/run events, system actor, tenant
+  scoping, pagination).
+
 ### Remaining
 
 None in the current Phase 10 scope.

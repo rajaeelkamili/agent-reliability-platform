@@ -97,7 +97,10 @@ function renderSettings() {
 
 describe("Settings", () => {
   beforeEach(() => {
-    vi.mocked(apiList).mockResolvedValue([existingKey]);
+    vi.mocked(apiList).mockImplementation((async (path: string) => {
+      if (path.startsWith("/audit")) return [];
+      return [existingKey];
+    }) as typeof apiList);
     vi.mocked(api).mockImplementation(apiHandler());
   });
 
@@ -149,6 +152,32 @@ describe("Settings", () => {
     expect(screen.getByText("aeth_new_secret")).toBeInTheDocument();
   });
 
+  it("renders recent audit events", async () => {
+    vi.mocked(apiList).mockImplementation((async (path: string) => {
+      if (path.startsWith("/audit")) {
+        return [
+          {
+            id: "e1",
+            actor: "api_key:k1",
+            actor_key_id: "k1",
+            action: "retention.run",
+            resource_type: "retention_policy",
+            resource_id: "r1",
+            metadata: { dry_run: false },
+            created_at: "2026-01-02T00:00:00Z",
+          },
+        ];
+      }
+      return [existingKey];
+    }) as typeof apiList);
+
+    renderSettings();
+
+    expect(await screen.findByText("retention.run")).toBeInTheDocument();
+    expect(screen.getByText("api_key:k1")).toBeInTheDocument();
+    expect(screen.getByText("retention_policy")).toBeInTheDocument();
+  });
+
   it("explains the read-only state for non-admin keys", async () => {
     vi.mocked(api).mockImplementation(
       (async (path: string) => {
@@ -162,7 +191,7 @@ describe("Settings", () => {
 
     expect(await screen.findByText("Read-only session")).toBeInTheDocument();
     expect(screen.queryByText("Create a key")).not.toBeInTheDocument();
-    expect(apiList).not.toHaveBeenCalled();
+    expect(apiList).not.toHaveBeenCalledWith("/auth/keys?limit=100");
   });
 
   it("saves a retention override and keeps unmentioned windows inherited", async () => {

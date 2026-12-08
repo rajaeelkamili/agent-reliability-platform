@@ -296,6 +296,17 @@ counts. Budget status reports spend, remaining budget, utilization, and `ok`/`wa
 | GET | `/failures` | read | List failures (`type`, `limit`, `offset`) |
 | POST | `/failures/detect-all` | admin | Detect failures for the tenant |
 
+### Audit trail
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/audit` | read | List the tenant's audit events; filters `action`, `resource_type`, `resource_id`; paginated |
+
+Events are append-only and written in the same transaction as the change. Recorded actions:
+`api_key.created`, `api_key.rotated`, `api_key.revoked`, `retention.policy_updated` and
+`retention.run` (admin or scheduled job). The runtime database role can only `SELECT` and
+`INSERT` on `audit_events`.
+
 ### Administration
 
 | Method | Path | Auth | Description |

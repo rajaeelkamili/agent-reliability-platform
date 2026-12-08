@@ -14,6 +14,7 @@ from app.schemas.admin import (
     RetentionRunRequest,
     RetentionRunResponse,
 )
+from app.services.audit import actor_from, record
 from app.services.retention import (
     POLICY_FIELDS,
     get_or_create_policy,
@@ -62,6 +63,22 @@ async def update_retention_policy(
     if "legal_hold_reason" in updates and row.legal_hold:
         row.legal_hold_reason = updates["legal_hold_reason"]
 
+    await record(
+        db,
+        tenant_id=principal.tenant_id,
+        actor=actor_from(principal),
+        action="retention.policy_updated",
+        resource_type="retention_policy",
+        resource_id=row.id,
+        metadata={
+            "changes": {
+                key: value
+                for key, value in updates.items()
+                if key in POLICY_FIELDS or key == "legal_hold"
+            },
+            "legal_hold": row.legal_hold,
+        },
+    )
     await db.commit()
     await db.refresh(row)
     return policy_status(policy_from_settings(settings), row)
@@ -85,6 +102,7 @@ async def run_retention(
         principal.tenant_id,
         policy_from_settings(settings),
         dry_run=dry_run,
+        audit_actor=actor_from(principal),
     )
     return RetentionRunResponse(
         dry_run=dry_run,

@@ -8,6 +8,7 @@ import {
   Plus,
   RefreshCw,
   RotateCw,
+  ScrollText,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -84,6 +85,17 @@ type RetentionRunResponse = {
   purged: Record<string, number>;
   legal_hold: boolean;
   legal_hold_reason: string | null;
+};
+
+type AuditEvent = {
+  id: string;
+  actor: string;
+  actor_key_id: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
 };
 
 const RETENTION_FIELDS: Array<{ key: string; label: string; hint: string }> = [
@@ -172,6 +184,7 @@ export default function Settings() {
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     void queryClient.invalidateQueries({ queryKey: ["me"] });
+    void queryClient.invalidateQueries({ queryKey: ["audit"] });
   };
 
   const createKey = useMutation({
@@ -219,6 +232,13 @@ export default function Settings() {
     retry: false,
   });
 
+  const audit = useQuery<AuditEvent[]>({
+    queryKey: ["audit"],
+    queryFn: () => apiList("/audit?limit=10"),
+    enabled: canRead,
+    retry: false,
+  });
+
   const [retentionDraft, setRetentionDraft] = useState<Record<string, string>>({});
   const [retentionSyncedAt, setRetentionSyncedAt] = useState<string | null>(null);
   const [holdReason, setHoldReason] = useState("");
@@ -258,6 +278,7 @@ export default function Settings() {
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(["retention"], data);
+      void queryClient.invalidateQueries({ queryKey: ["audit"] });
       setRetentionNotice("Retention policy saved.");
       setRetentionError(null);
     },
@@ -276,6 +297,7 @@ export default function Settings() {
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(["retention"], data);
+      void queryClient.invalidateQueries({ queryKey: ["audit"] });
       setRetentionNotice(data.legal_hold ? "Legal hold applied." : "Legal hold released.");
       setRetentionError(null);
     },
@@ -290,6 +312,7 @@ export default function Settings() {
         body: JSON.stringify({ dry_run: dryRun }),
       }),
     onSuccess: (data) => {
+      void queryClient.invalidateQueries({ queryKey: ["audit"] });
       if (data.legal_hold) {
         setRetentionNotice("Legal hold is active; nothing was deleted.");
         setRetentionError(null);
@@ -779,6 +802,75 @@ export default function Settings() {
                   </div>
                 )}
               </>
+            )}
+          </div>
+        </Card>
+      )}
+
+      {canRead && (
+        <Card>
+          <CardHeader
+            title="Audit trail"
+            description="Append-only history of key and retention changes. Newest first."
+            action={<Badge tone="neutral">latest 10</Badge>}
+          />
+          <div className="mt-2">
+            {audit.isError ? (
+              <p className="px-5 pb-5 text-xs text-ink-400">
+                Audit history is unavailable. Read scope is required.
+              </p>
+            ) : audit.isLoading ? (
+              <div className="space-y-2 px-5 pb-5">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-10 animate-pulse rounded-lg bg-ink-100/70" />
+                ))}
+              </div>
+            ) : (audit.data?.length ?? 0) === 0 ? (
+              <div className="px-5 pb-5">
+                <EmptyState
+                  icon={ScrollText}
+                  title="No audit events yet"
+                  description="Creating or revoking a key, or changing retention, will appear here."
+                />
+              </div>
+            ) : (
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>When</Th>
+                    <Th>Action</Th>
+                    <Th>Actor</Th>
+                    <Th>Resource</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {audit.data?.map((event) => (
+                    <tr key={event.id} className="transition-colors hover:bg-ink-50/60">
+                      <Td>
+                        <span className="text-[11px] text-ink-400">{fmtDate(event.created_at)}</span>
+                      </Td>
+                      <Td>
+                        <span className="font-mono text-[11px] font-semibold text-ink-700">
+                          {event.action}
+                        </span>
+                      </Td>
+                      <Td>
+                        <span className="font-mono text-[11px] text-ink-500">{event.actor}</span>
+                      </Td>
+                      <Td>
+                        <span className="text-[11px] text-ink-500">
+                          {event.resource_type}
+                          {event.resource_id && (
+                            <span className="ml-1 font-mono text-[10px] text-ink-300">
+                              {event.resource_id.slice(0, 8)}
+                            </span>
+                          )}
+                        </span>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
             )}
           </div>
         </Card>

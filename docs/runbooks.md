@@ -54,6 +54,8 @@
   timestamp. `run` reports `legal_hold=true` and zero counts.
 - Registry and governance rows (models, datasets, evaluators, SLOs, budgets) are never purged.
 - Deleting a trace cascades its spans and failures.
+- Every retention run and policy change is written to `audit_events` and is never purged.
+  `GET /api/v1/audit` lists the tenant's history; the runtime role cannot update or delete it.
 
 ## Monitoring stack
 

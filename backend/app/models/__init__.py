@@ -17,12 +17,19 @@ from app.models.entities import (
     LLMModel,
     RoutingDecision,
 )
-from app.models.tenancy import ApiKey, Project, Tenant, TenantRetentionPolicy
+from app.models.tenancy import (
+    ApiKey,
+    AuditEvent,
+    Project,
+    Tenant,
+    TenantRetentionPolicy,
+)
 from app.models.trace import AgentTrace, Span
 
 __all__ = [
     "AgentTrace",
     "ApiKey",
+    "AuditEvent",
     "BenchmarkResult",
     "BenchmarkRun",
     "Budget",

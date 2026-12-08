@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.keys import generate_api_key
 from app.models.tenancy import ApiKey, Project, Tenant
+from app.services.audit import Actor, record
 
 
 async def tenant_and_project(
@@ -30,6 +31,7 @@ async def create_key(
     name: str,
     scopes: list[str],
     expires_in_days: int | None,
+    audit_actor: Actor | None = None,
 ) -> tuple[ApiKey, str]:
     raw, prefix, digest = generate_api_key()
     expires_at = (
@@ -45,6 +47,22 @@ async def create_key(
         expires_at=expires_at,
     )
     db.add(key)
+    await db.flush()
+    if audit_actor is not None:
+        await record(
+            db,
+            tenant_id=tenant_id,
+            actor=audit_actor,
+            action="api_key.created",
+            resource_type="api_key",
+            resource_id=key.id,
+            metadata={
+                "name": name,
+                "scopes": list(scopes),
+                "project_id": str(project_id) if project_id else None,
+                "expires_in_days": expires_in_days,
+            },
+        )
     await db.commit()
     await db.refresh(key)
     return key, raw
@@ -57,15 +75,29 @@ async def get_tenant_key(db: AsyncSession, tenant_id: uuid.UUID, key_id: uuid.UU
     return key
 
 
-async def revoke_key(db: AsyncSession, key: ApiKey) -> ApiKey:
+async def revoke_key(
+    db: AsyncSession, key: ApiKey, audit_actor: Actor | None = None
+) -> ApiKey:
     if key.revoked_at is None:
         key.revoked_at = datetime.now(UTC)
+        if audit_actor is not None:
+            await record(
+                db,
+                tenant_id=key.tenant_id,
+                actor=audit_actor,
+                action="api_key.revoked",
+                resource_type="api_key",
+                resource_id=key.id,
+                metadata={"name": key.name},
+            )
         await db.commit()
         await db.refresh(key)
     return key
 
 
-async def rotate_key(db: AsyncSession, key: ApiKey) -> tuple[ApiKey, str]:
+async def rotate_key(
+    db: AsyncSession, key: ApiKey, audit_actor: Actor | None = None
+) -> tuple[ApiKey, str]:
     """Revoke the old key and mint a replacement with the same name/scope/window."""
     raw, prefix, digest = generate_api_key()
     key.revoked_at = datetime.now(UTC)
@@ -79,6 +111,17 @@ async def rotate_key(db: AsyncSession, key: ApiKey) -> tuple[ApiKey, str]:
         expires_at=key.expires_at,
     )
     db.add(replacement)
+    await db.flush()
+    if audit_actor is not None:
+        await record(
+            db,
+            tenant_id=key.tenant_id,
+            actor=audit_actor,
+            action="api_key.rotated",
+            resource_type="api_key",
+            resource_id=replacement.id,
+            metadata={"name": key.name, "revoked_key_id": str(key.id)},
+        )
     await db.commit()
     await db.refresh(replacement)
     return replacement, raw

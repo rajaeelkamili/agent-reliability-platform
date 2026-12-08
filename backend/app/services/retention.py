@@ -26,6 +26,7 @@ from app.models.entities import (
 )
 from app.models.tenancy import TenantRetentionPolicy
 from app.models.trace import AgentTrace
+from app.services.audit import Actor, record
 
 POLICY_FIELDS = (
     "trace_days",
@@ -231,6 +232,7 @@ async def purge_tenant_effective(
     *,
     now: datetime | None = None,
     dry_run: bool = False,
+    audit_actor: Actor | None = None,
 ) -> dict[str, Any]:
     """Resolve a tenant's overrides and legal hold, then purge (or count)."""
     await set_tenant_context(db, tenant_id)
@@ -252,13 +254,28 @@ async def purge_tenant_effective(
         dry_run=dry_run,
         legal_hold=legal_hold,
     )
-    return {
+    result = {
         "counts": counts,
         "policy": effective.as_dict(),
         "override": override,
         "legal_hold": legal_hold,
         "legal_hold_reason": legal_hold_reason,
     }
+    if audit_actor is not None:
+        await record(
+            db,
+            tenant_id=tenant_id,
+            actor=audit_actor,
+            action="retention.run",
+            resource_type="retention_policy",
+            metadata={
+                "dry_run": dry_run,
+                "legal_hold": legal_hold,
+                "counts": counts,
+            },
+        )
+        await db.commit()
+    return result
 
 
 async def purge_all_tenants(
@@ -268,9 +285,10 @@ async def purge_all_tenants(
     from app.models.tenancy import Tenant
 
     tenant_ids = list((await db.execute(select(Tenant.id))).scalars().all())
+    actor = Actor("system:retention-job")
     results: dict[str, dict[str, Any]] = {}
     for tenant_id in tenant_ids:
         results[str(tenant_id)] = await purge_tenant_effective(
-            db, tenant_id, policy, now=now, dry_run=dry_run
+            db, tenant_id, policy, now=now, dry_run=dry_run, audit_actor=actor
         )
     return results
