@@ -82,10 +82,23 @@
 
 ## Disaster recovery
 
+We drill the restore path instead of trusting a backup that was never opened.
+
 - RPO: last successful `pg_dump` (schedule hourly).
-- RTO: restore + `alembic upgrade head` + smoke test `/health/ready`.
+- RTO: restore + `alembic upgrade head` + smoke test `/api/v1/health/ready`.
+- `backend/scripts/dr_drill.py` dumps the source database, restores it into a scratch
+  `<db>_dr_drill` database, and verifies the copy before dropping it:
+  - `alembic_version` matches the current head;
+  - every tenant table has RLS enabled, forced, and carries the `tenant_isolation` policy,
+    and any new `tenant_id` table that is not covered is reported;
+  - `aether_app` has only `SELECT`/`INSERT` on `audit_events` and `dataset_versions`;
+  - row counts match the source for every table.
+- Run it locally with `python backend/scripts/dr_drill.py` (Docker container mode by default,
+  `--container <name>` to override) or against an existing restored copy with
+  `--verify-only postgresql://...`. CI runs the full dump → restore → verify path.
 - Tenant isolation uses application filters plus PostgreSQL RLS. RLS is enforced only when
-  `DATABASE_APP_URL` is a non-owner role; Compose provisions `aether_app` for this.
+  `DATABASE_APP_URL` is a non-owner role; Compose provisions `aether_app` for this. The drill
+  reports `SKIP` for the privilege checks when that role is absent.
 
 ## Security checklist
 

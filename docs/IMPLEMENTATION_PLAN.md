@@ -324,6 +324,18 @@ shared `Pagination` component shows the visible range, current page, and disable
   changes an in-flight or historical run. `metrics` reports the version and hash used.
 - Covered by `tests/test_dataset_versions.py` and the updated `tests/test_evaluation.py`.
 
+### 10.13 Disaster-recovery drill (complete)
+
+- `backend/scripts/dr_drill.py` dumps the source database, restores into a scratch database, and
+  verifies the copy: Alembic head, RLS enabled/forced with the `tenant_isolation` policy on every
+  tenant table (and detection of uncatalogued `tenant_id` tables), append-only grants for
+  `audit_events`/`dataset_versions`, and row-count parity.
+- Supports local `pg_dump`/`pg_restore` or Docker (`--container`), a `--verify-only` mode for a
+  restored copy, `--keep` for inspection, and `--role` for the runtime role.
+- `tests/test_dr.py` covers row parity, a healthy migrated database, and a wrong revision.
+- CI's `dr` job provisions the runtime role, migrates, and runs the full dump → restore → verify
+  path against a disposable PostgreSQL service.
+
 ### Remaining
 
 None in the current Phase 10 scope.

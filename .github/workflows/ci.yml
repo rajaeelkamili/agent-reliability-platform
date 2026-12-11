@@ -62,6 +62,45 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: cd frontend && npm ci && npm run build && npm test
 
+  dr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: arp
+          POSTGRES_PASSWORD: arp
+          POSTGRES_DB: arp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U arp -d arp"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+asyncpg://arp:arp@localhost:5432/arp
+      ENVIRONMENT: test
+      AUTH_REQUIRED: "false"
+      BOOTSTRAP_API_KEY: ci-admin-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: pip install -e "./backend[dev]"
+      - name: Provision the runtime role
+        run: |
+          PGPASSWORD=arp psql -h localhost -U arp -d arp \
+            -c "CREATE ROLE aether_app LOGIN PASSWORD 'aether_app_dev'"
+      - run: cd backend && alembic upgrade head
+      - name: Restore drill
+        run: cd backend && python scripts/dr_drill.py \
+          --source-url postgresql://arp:arp@localhost:5432/arp
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 25

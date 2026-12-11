@@ -12,6 +12,7 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 > retries and a dead-letter stream, a configurable
 > retention job with per-tenant overrides and legal holds, an append-only audit trail,
 > immutable dataset versions pinned per evaluation run, a Redis-shared rate limiter,
+> a restore drill that verifies RLS and append-only grants,
 > PostgreSQL row-level security with a non-owner runtime role, and a full React
 > console with server and client pagination. Synchronous execution remains the default. See
 > [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Simulations are labelled; no
