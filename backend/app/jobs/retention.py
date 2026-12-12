@@ -16,6 +16,7 @@ import uuid
 
 from app.config import settings
 from app.db.session import SessionLocal
+from app.services.archive import archive_store
 from app.services.audit import Actor
 from app.services.retention import (
     policy_from_settings,
@@ -28,6 +29,7 @@ async def _run(tenant_id: uuid.UUID | None, dry_run: bool) -> dict:
     policy = policy_from_settings(settings)
     if not settings.retention_enabled or not policy.enabled:
         return {"enabled": False, "policy": policy.as_dict()}
+    store = archive_store()
     async with SessionLocal() as db:
         if tenant_id is not None:
             result = await purge_tenant_effective(
@@ -36,10 +38,18 @@ async def _run(tenant_id: uuid.UUID | None, dry_run: bool) -> dict:
                 policy,
                 dry_run=dry_run,
                 audit_actor=Actor("system:retention-job"),
+                archive_store=store,
             )
             return {"enabled": True, "dry_run": dry_run, "tenants": {str(tenant_id): result}}
-        tenants = await purge_all_tenants(db, policy, dry_run=dry_run)
-        return {"enabled": True, "dry_run": dry_run, "tenants": tenants}
+        tenants = await purge_all_tenants(
+            db, policy, dry_run=dry_run, archive_store=store
+        )
+        return {
+            "enabled": True,
+            "dry_run": dry_run,
+            "archive": store is not None,
+            "tenants": tenants,
+        }
 
 
 def main() -> None:

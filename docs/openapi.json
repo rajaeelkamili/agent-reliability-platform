@@ -317,6 +317,191 @@
         "title": "ApiKeyRead",
         "type": "object"
       },
+      "ArchiveList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ArchiveRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ArchiveList",
+        "type": "object"
+      },
+      "ArchiveRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "cutoff_at": {
+            "format": "date-time",
+            "title": "Cutoff At",
+            "type": "string"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "span_count": {
+            "title": "Span Count",
+            "type": "integer"
+          },
+          "trace_count": {
+            "title": "Trace Count",
+            "type": "integer"
+          },
+          "window_ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Ended At"
+          },
+          "window_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Started At"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "format",
+          "cutoff_at",
+          "window_started_at",
+          "window_ended_at",
+          "trace_count",
+          "span_count",
+          "size_bytes",
+          "sha256",
+          "created_at"
+        ],
+        "title": "ArchiveRead",
+        "type": "object"
+      },
+      "ArchiveVerifyResponse": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "sha256_actual": {
+            "title": "Sha256 Actual",
+            "type": "string"
+          },
+          "sha256_expected": {
+            "title": "Sha256 Expected",
+            "type": "string"
+          },
+          "size_bytes_actual": {
+            "title": "Size Bytes Actual",
+            "type": "integer"
+          },
+          "size_bytes_expected": {
+            "title": "Size Bytes Expected",
+            "type": "integer"
+          },
+          "span_count_actual": {
+            "title": "Span Count Actual",
+            "type": "integer"
+          },
+          "span_count_expected": {
+            "title": "Span Count Expected",
+            "type": "integer"
+          },
+          "trace_count_actual": {
+            "title": "Trace Count Actual",
+            "type": "integer"
+          },
+          "trace_count_expected": {
+            "title": "Trace Count Expected",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "ok",
+          "problems",
+          "path",
+          "sha256_expected",
+          "sha256_actual",
+          "size_bytes_expected",
+          "size_bytes_actual",
+          "trace_count_expected",
+          "trace_count_actual",
+          "span_count_expected",
+          "span_count_actual"
+        ],
+        "title": "ArchiveVerifyResponse",
+        "type": "object"
+      },
       "AuditEventRead": {
         "properties": {
           "action": {
@@ -3575,6 +3760,18 @@
       },
       "RetentionRunResponse": {
         "properties": {
+          "archive": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive"
+          },
           "dry_run": {
             "title": "Dry Run",
             "type": "boolean"
@@ -4895,6 +5092,149 @@
           }
         },
         "summary": "Root"
+      }
+    },
+    "/api/v1/admin/archive": {
+      "get": {
+        "operationId": "list_archives_api_v1_admin_archive_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Archives",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/archive/{archive_id}": {
+      "get": {
+        "operationId": "get_archive_api_v1_admin_archive__archive_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "archive_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Archive Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Archive",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/archive/{archive_id}/verify": {
+      "post": {
+        "description": "Re-read the archived object and compare it with its manifest.",
+        "operationId": "verify_archive_api_v1_admin_archive__archive_id__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "archive_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Archive Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveVerifyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Archive",
+        "tags": [
+          "admin"
+        ]
       }
     },
     "/api/v1/admin/retention": {

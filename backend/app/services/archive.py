@@ -1,0 +1,426 @@
+"""Cold telemetry archive: write expired traces and spans to compressed objects.
+
+Retention does not delete history silently. When archive storage is configured,
+expired traces are serialized to newline-delimited JSON (gzip) before they are
+removed from the hot tables, and one append-only manifest row records the
+object path, checksum, size and counts. If the archive write fails the purge is
+rolled back, so data is never lost because cold storage was unavailable.
+
+The storage interface is intentionally small (`put_file`/`read`) so an
+S3/MinIO implementation or a columnar writer can replace the local store
+without touching the retention flow.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import os
+import tempfile
+import uuid
+import zlib
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
+from typing import Any, Protocol
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.config import settings
+from app.db.session import set_tenant_context
+from app.models.archive import TelemetryArchive
+from app.models.trace import AgentTrace, Span
+
+TRACE_FIELDS = (
+    "id",
+    "tenant_id",
+    "project_id",
+    "otel_trace_id",
+    "agent_name",
+    "status",
+    "started_at",
+    "ended_at",
+    "is_complete",
+    "total_tokens",
+    "total_cost_usd",
+    "created_at",
+    "updated_at",
+)
+
+SPAN_FIELDS = (
+    "id",
+    "tenant_id",
+    "trace_id",
+    "otel_span_id",
+    "parent_span_id",
+    "name",
+    "kind",
+    "status",
+    "started_at",
+    "ended_at",
+    "latency_ms",
+    "input",
+    "output",
+    "attributes",
+    "error",
+    "tokens_input",
+    "tokens_output",
+    "cost_usd",
+    "model",
+    "created_at",
+    "updated_at",
+)
+
+BATCH_SIZE = 500
+
+
+def _json_default(value: Any) -> Any:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    raise TypeError(f"cannot archive {type(value)!r}")
+
+
+def _line(kind: str, record: dict[str, Any]) -> bytes:
+    payload = json.dumps(
+        {"type": kind, "record": record},
+        default=_json_default,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    return payload.encode("utf-8") + b"\n"
+
+
+def _record(model: Any, fields: tuple[str, ...]) -> dict[str, Any]:
+    return {field: getattr(model, field) for field in fields}
+
+
+@dataclass(frozen=True)
+class StoredObject:
+    path: str
+    size_bytes: int
+    sha256: str
+
+
+class ArchiveStore(Protocol):
+    def put_file(self, object_name: str, source: Path) -> StoredObject: ...
+
+    def read(self, object_name: str) -> bytes: ...
+
+
+class LocalArchiveStore:
+    """Writes archive objects under a directory, atomically.
+
+    The directory is expected to be a mounted volume in Compose. Object names
+    are tenant-scoped relative paths; absolute paths and `..` are rejected.
+    """
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root).resolve()
+
+    def _target(self, object_name: str) -> Path:
+        name = PurePosixPath(object_name)
+        if name.is_absolute() or not name.parts or ".." in name.parts:
+            raise ValueError(f"invalid archive object name: {object_name!r}")
+        target = (self.root / Path(*name.parts)).resolve()
+        if target != self.root and self.root not in target.parents:
+            raise ValueError(f"archive object escapes the root: {object_name!r}")
+        return target
+
+    def put_file(self, object_name: str, source: Path) -> StoredObject:
+        target = self._target(object_name)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(source, target)
+        digest = hashlib.sha256()
+        size = 0
+        with target.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(chunk)
+                size += len(chunk)
+        return StoredObject(path=object_name, size_bytes=size, sha256=digest.hexdigest())
+
+    def read(self, object_name: str) -> bytes:
+        return self._target(object_name).read_bytes()
+
+
+def archive_store() -> ArchiveStore | None:
+    """The configured store, or None when archiving is disabled."""
+    if not settings.archive_enabled:
+        return None
+    return LocalArchiveStore(settings.archive_dir)
+
+
+@dataclass(frozen=True)
+class ArchiveResult:
+    id: uuid.UUID | None
+    path: str
+    trace_count: int
+    span_count: int
+    size_bytes: int
+    sha256: str | None
+    window_started_at: datetime | None
+    window_ended_at: datetime | None
+    dry_run: bool
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "id": str(self.id) if self.id else None,
+            "path": self.path,
+            "trace_count": self.trace_count,
+            "span_count": self.span_count,
+            "size_bytes": self.size_bytes,
+            "sha256": self.sha256,
+            "window_started_at": self.window_started_at,
+            "window_ended_at": self.window_ended_at,
+        }
+
+
+async def _counts(
+    db: AsyncSession, tenant_id: uuid.UUID, cutoff: datetime
+) -> tuple[int, int]:
+    traces = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(AgentTrace)
+            .where(AgentTrace.tenant_id == tenant_id, AgentTrace.started_at < cutoff)
+        )
+        or 0
+    )
+    spans = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(Span)
+            .join(AgentTrace, Span.trace_id == AgentTrace.id)
+            .where(AgentTrace.tenant_id == tenant_id, AgentTrace.started_at < cutoff)
+        )
+        or 0
+    )
+    return traces, spans
+
+
+async def archive_tenant(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    cutoff: datetime,
+    store: ArchiveStore,
+    *,
+    dry_run: bool = False,
+) -> ArchiveResult | None:
+    """Serialize traces older than `cutoff` and record a manifest.
+
+    Rows are not deleted here; the caller owns the transaction and removes them
+    after this succeeds. Returns None when there is nothing to archive.
+    """
+    await set_tenant_context(db, tenant_id)
+    if dry_run:
+        traces, spans = await _counts(db, tenant_id, cutoff)
+        if not traces:
+            return None
+        return ArchiveResult(
+            id=None,
+            path="",
+            trace_count=traces,
+            span_count=spans,
+            size_bytes=0,
+            sha256=None,
+            window_started_at=None,
+            window_ended_at=None,
+            dry_run=True,
+        )
+
+    trace_ids = list(
+        (
+            await db.execute(
+                select(AgentTrace.id)
+                .where(AgentTrace.tenant_id == tenant_id, AgentTrace.started_at < cutoff)
+                .order_by(AgentTrace.started_at, AgentTrace.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not trace_ids:
+        return None
+
+    archive_id = uuid.uuid4()
+    created = datetime.now(cutoff.tzinfo) if cutoff.tzinfo else datetime.now(UTC)
+    object_name = f"{tenant_id}/dt={created:%Y-%m}/{archive_id}.ndjson.gz"
+
+    trace_count = 0
+    span_count = 0
+    window_start: datetime | None = None
+    window_end: datetime | None = None
+
+    tmp = tempfile.NamedTemporaryFile(
+        delete=False, suffix=".ndjson.gz", prefix="aether-archive-"
+    )
+    try:
+        with gzip.GzipFile(fileobj=tmp, mode="wb", mtime=0) as gz:
+            for start in range(0, len(trace_ids), BATCH_SIZE):
+                batch = trace_ids[start : start + BATCH_SIZE]
+                rows = (
+                    (
+                        await db.execute(
+                            select(AgentTrace)
+                            .where(
+                                AgentTrace.tenant_id == tenant_id,
+                                AgentTrace.id.in_(batch),
+                            )
+                            .options(selectinload(AgentTrace.spans))
+                            .order_by(AgentTrace.started_at, AgentTrace.id)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                for trace in rows:
+                    record = _record(trace, TRACE_FIELDS)
+                    record["metadata"] = trace.metadata_
+                    gz.write(_line("trace", record))
+                    if window_start is None or trace.started_at < window_start:
+                        window_start = trace.started_at
+                    if window_end is None or trace.started_at > window_end:
+                        window_end = trace.started_at
+                    trace_count += 1
+                    for span in trace.spans:
+                        gz.write(_line("span", _record(span, SPAN_FIELDS)))
+                        span_count += 1
+        # Windows refuses to replace a file that is still open.
+        tmp.close()
+        stored = store.put_file(object_name, Path(tmp.name))
+    except BaseException:
+        tmp.close()
+        Path(tmp.name).unlink(missing_ok=True)
+        raise
+
+    row = TelemetryArchive(
+        id=archive_id,
+        tenant_id=tenant_id,
+        path=stored.path,
+        format="ndjson.gz",
+        cutoff_at=cutoff,
+        window_started_at=window_start,
+        window_ended_at=window_end,
+        trace_count=trace_count,
+        span_count=span_count,
+        size_bytes=stored.size_bytes,
+        sha256=stored.sha256,
+    )
+    db.add(row)
+    await db.flush()
+
+    return ArchiveResult(
+        id=archive_id,
+        path=stored.path,
+        trace_count=trace_count,
+        span_count=span_count,
+        size_bytes=stored.size_bytes,
+        sha256=stored.sha256,
+        window_started_at=window_start,
+        window_ended_at=window_end,
+        dry_run=False,
+    )
+
+
+def _read_lines(data: bytes) -> list[dict[str, Any]]:
+    text = gzip.decompress(data).decode("utf-8")
+    return [json.loads(line) for line in text.splitlines() if line]
+
+
+async def get_archive(
+    db: AsyncSession, tenant_id: uuid.UUID, archive_id: uuid.UUID
+) -> TelemetryArchive | None:
+    return (
+        await db.execute(
+            select(TelemetryArchive).where(
+                TelemetryArchive.id == archive_id,
+                TelemetryArchive.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def list_archives(
+    db: AsyncSession, tenant_id: uuid.UUID, limit: int, offset: int
+) -> tuple[list[TelemetryArchive], int]:
+    total = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(TelemetryArchive)
+            .where(TelemetryArchive.tenant_id == tenant_id)
+        )
+        or 0
+    )
+    rows = (
+        (
+            await db.execute(
+                select(TelemetryArchive)
+                .where(TelemetryArchive.tenant_id == tenant_id)
+                .order_by(TelemetryArchive.created_at.desc(), TelemetryArchive.id)
+                .limit(limit)
+                .offset(offset)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return list(rows), total
+
+
+async def verify_archive(
+    db: AsyncSession, tenant_id: uuid.UUID, archive_id: uuid.UUID, store: ArchiveStore
+) -> dict[str, Any]:
+    """Re-read a manifest's object and compare size, checksum and counts."""
+    row = await get_archive(db, tenant_id, archive_id)
+    if row is None:
+        raise LookupError("archive not found")
+
+    problems: list[str] = []
+    try:
+        actual = store.read(row.path)
+    except OSError:
+        actual = None
+        problems.append("archive object missing")
+
+    if actual is None:
+        actual_sha = ""
+        actual_size = 0
+        records: list[dict[str, Any]] = []
+    else:
+        actual_sha = hashlib.sha256(actual).hexdigest()
+        actual_size = len(actual)
+        if actual_sha != row.sha256:
+            problems.append("sha256 mismatch")
+        if actual_size != row.size_bytes:
+            problems.append("size mismatch")
+        try:
+            records = _read_lines(actual)
+        except (OSError, ValueError, EOFError, zlib.error):
+            problems.append("unreadable archive")
+            records = []
+
+    traces = sum(1 for item in records if item["type"] == "trace")
+    spans = sum(1 for item in records if item["type"] == "span")
+    if traces != row.trace_count:
+        problems.append("trace count mismatch")
+    if spans != row.span_count:
+        problems.append("span count mismatch")
+
+    return {
+        "id": row.id,
+        "ok": not problems,
+        "problems": problems,
+        "path": row.path,
+        "sha256_expected": row.sha256,
+        "sha256_actual": actual_sha,
+        "size_bytes_expected": row.size_bytes,
+        "size_bytes_actual": actual_size,
+        "trace_count_expected": row.trace_count,
+        "trace_count_actual": traces,
+        "span_count_expected": row.span_count,
+        "span_count_actual": spans,
+    }

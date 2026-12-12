@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -45,3 +46,42 @@ class RetentionRunResponse(BaseModel):
     purged: dict[str, int]
     legal_hold: bool = False
     legal_hold_reason: str | None = None
+    archive: dict[str, Any] | None = None
+
+
+class ArchiveRead(BaseModel):
+    id: uuid.UUID
+    path: str
+    format: str
+    cutoff_at: datetime
+    window_started_at: datetime | None
+    window_ended_at: datetime | None
+    trace_count: int
+    span_count: int
+    size_bytes: int
+    sha256: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ArchiveList(BaseModel):
+    items: list[ArchiveRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class ArchiveVerifyResponse(BaseModel):
+    id: uuid.UUID
+    ok: bool
+    problems: list[str]
+    path: str
+    sha256_expected: str
+    sha256_actual: str
+    size_bytes_expected: int
+    size_bytes_actual: int
+    trace_count_expected: int
+    trace_count_actual: int
+    span_count_expected: int
+    span_count_actual: int

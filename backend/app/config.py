@@ -69,6 +69,12 @@ class Settings(BaseSettings):
     retention_ingest_batch_days: int = 7
     retention_cost_recommendation_days: int = 180
 
+    # Cold archive. When enabled, retention writes expired traces and spans to a
+    # compressed object under ARCHIVE_DIR before deleting them; a manifest row
+    # records the checksum and counts. Keep the directory on durable storage.
+    archive_enabled: bool = False
+    archive_dir: str = "./data/archive"
+
     # Worker. Synchronous execution keeps the v1 contract; enable to queue runs.
     async_execution: bool = False
     # Queue batch ingestion too. Ingestion jobs carry only the batch id; the

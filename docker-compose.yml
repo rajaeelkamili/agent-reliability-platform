@@ -48,8 +48,12 @@ services:
       ASYNC_EXECUTION: ${ASYNC_EXECUTION:-false}
       ASYNC_INGESTION: ${ASYNC_INGESTION:-false}
       RETENTION_ENABLED: ${RETENTION_ENABLED:-false}
+      ARCHIVE_ENABLED: ${ARCHIVE_ENABLED:-false}
+      ARCHIVE_DIR: /data/archive
     ports:
       - "8000:8000"
+    volumes:
+      - archives:/data/archive
     depends_on:
       postgres:
         condition: service_healthy
@@ -89,7 +93,11 @@ services:
       WORKER_MAX_ATTEMPTS: ${WORKER_MAX_ATTEMPTS:-3}
       WORKER_DEAD_LETTER_STREAM: ${WORKER_DEAD_LETTER_STREAM:-aether:jobs:dead}
       WORKER_METRICS_PORT: ${WORKER_METRICS_PORT:-9100}
+      ARCHIVE_ENABLED: ${ARCHIVE_ENABLED:-false}
+      ARCHIVE_DIR: /data/archive
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    volumes:
+      - archives:/data/archive
     depends_on:
       postgres:
         condition: service_healthy
@@ -144,3 +152,4 @@ services:
 
 volumes:
   pgdata:
+  archives:

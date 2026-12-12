@@ -25,6 +25,10 @@ blob-report/
 *.err
 demo_out.txt
 
+# Cold telemetry archive written by local runs
+backend/data/
+data/
+
 # IDE
 .vscode/
 .idea/

@@ -1,0 +1,203 @@
+from __future__ import annotations
+
+import asyncio
+import gzip
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from sqlalchemy import update
+
+from app.config import settings
+from app.db.session import SessionLocal
+from app.models.trace import AgentTrace
+
+
+def test_local_store_rejects_paths_outside_the_root(tmp_path):
+    from app.services.archive import LocalArchiveStore
+
+    store = LocalArchiveStore(tmp_path)
+    for name in ("../escape", "/etc/passwd", "a/../../escape"):
+        try:
+            store.read(name)
+        except ValueError:
+            continue
+        raise AssertionError(f"{name!r} was accepted")
+
+
+def _create_trace(client, agent: str) -> str:
+    response = client.post("/api/v1/traces", json={"agent_name": agent, "status": "completed"})
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def _add_span(client, trace_id: str, name: str, payload: dict | None = None) -> dict:
+    body = {
+        "trace_id": trace_id,
+        "name": name,
+        "kind": "llm",
+        "input": payload or {"prompt": "hello"},
+        "output": {"text": "world"},
+    }
+    response = client.post("/api/v1/traces/spans", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def _age_trace(trace_id: str, days: int) -> None:
+    async with SessionLocal() as db:
+        await db.execute(
+            update(AgentTrace)
+            .where(AgentTrace.id == trace_id)
+            .values(started_at=datetime.now(UTC) - timedelta(days=days))
+        )
+        await db.commit()
+
+
+def _enable_archive(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(settings, "archive_enabled", True)
+    monkeypatch.setattr(settings, "archive_dir", str(tmp_path / "archive"))
+
+
+def test_retention_archives_before_purging(client, monkeypatch, tmp_path):
+    _enable_archive(monkeypatch, tmp_path)
+    old_id = _create_trace(client, "archived-agent")
+    _add_span(client, old_id, "plan")
+    _add_span(client, old_id, "answer", {"prompt": "keep me"})
+    recent_id = _create_trace(client, "recent-agent")
+    _add_span(client, recent_id, "recent-span")
+    asyncio.run(_age_trace(old_id, days=400))
+
+    response = client.post("/api/v1/admin/retention/run", json={})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["purged"]["traces"] == 1
+    archive = body["archive"]
+    assert archive["trace_count"] == 1
+    assert archive["span_count"] == 2
+    assert archive["size_bytes"] > 0
+    assert len(archive["sha256"]) == 64
+    assert archive["window_started_at"] is not None
+
+    # The archive is the proof the data was captured before deletion.
+    assert client.get(f"/api/v1/traces/{old_id}").status_code == 404
+    assert client.get(f"/api/v1/traces/{recent_id}").status_code == 200
+
+    listed = client.get("/api/v1/admin/archive").json()
+    assert listed["total"] == 1
+    item = listed["items"][0]
+    assert item["id"] == archive["id"]
+    assert item["trace_count"] == 1
+    assert item["span_count"] == 2
+
+    stored = Path(settings.archive_dir) / item["path"]
+    assert stored.exists()
+    records = [
+        json.loads(line)
+        for line in gzip.decompress(stored.read_bytes()).decode("utf-8").splitlines()
+    ]
+    trace_records = [record for record in records if record["type"] == "trace"]
+    span_records = [record for record in records if record["type"] == "span"]
+    assert len(trace_records) == 1
+    assert len(span_records) == 2
+    assert trace_records[0]["record"]["agent_name"] == "archived-agent"
+    assert span_records[1]["record"]["input"] == {"prompt": "keep me"}
+
+    verified = client.post(f"/api/v1/admin/archive/{item['id']}/verify")
+    assert verified.status_code == 200, verified.text
+    assert verified.json()["ok"] is True
+    assert verified.json()["trace_count_actual"] == 1
+
+
+def test_dry_run_does_not_write_an_archive(client, monkeypatch, tmp_path):
+    _enable_archive(monkeypatch, tmp_path)
+    old_id = _create_trace(client, "dry-run-archive")
+    _add_span(client, old_id, "span")
+    asyncio.run(_age_trace(old_id, days=400))
+
+    body = client.post("/api/v1/admin/retention/run", json={"dry_run": True}).json()
+    assert body["dry_run"] is True
+    assert body["purged"]["traces"] == 1
+    assert body["archive"]["trace_count"] == 1
+    assert body["archive"]["sha256"] is None
+    assert body["archive"]["id"] is None
+
+    assert client.get(f"/api/v1/traces/{old_id}").status_code == 200
+    assert client.get("/api/v1/admin/archive").json()["total"] == 0
+    archive_dir = Path(settings.archive_dir)
+    assert not archive_dir.exists() or not any(archive_dir.rglob("*"))
+
+
+def test_verify_reports_tampering(client, monkeypatch, tmp_path):
+    _enable_archive(monkeypatch, tmp_path)
+    old_id = _create_trace(client, "tamper-agent")
+    _add_span(client, old_id, "span")
+    asyncio.run(_age_trace(old_id, days=400))
+    archive = client.post("/api/v1/admin/retention/run", json={}).json()["archive"]
+
+    stored = Path(settings.archive_dir) / archive["path"]
+    stored.write_bytes(b"not the archived bytes")
+
+    result = client.post(f"/api/v1/admin/archive/{archive['id']}/verify")
+    assert result.status_code == 200
+    body = result.json()
+    assert body["ok"] is False
+    assert "sha256 mismatch" in body["problems"]
+    assert "size mismatch" in body["problems"]
+
+
+def test_verify_reports_a_missing_object(client, monkeypatch, tmp_path):
+    _enable_archive(monkeypatch, tmp_path)
+    old_id = _create_trace(client, "missing-object-agent")
+    asyncio.run(_age_trace(old_id, days=400))
+    archive = client.post("/api/v1/admin/retention/run", json={}).json()["archive"]
+
+    (Path(settings.archive_dir) / archive["path"]).unlink()
+
+    body = client.post(f"/api/v1/admin/archive/{archive['id']}/verify").json()
+    assert body["ok"] is False
+    assert "archive object missing" in body["problems"]
+
+
+def test_archives_are_tenant_scoped(client, tenant_b, monkeypatch, tmp_path):
+    _enable_archive(monkeypatch, tmp_path)
+    old_id = _create_trace(client, "scoped-agent")
+    asyncio.run(_age_trace(old_id, days=400))
+    archive = client.post("/api/v1/admin/retention/run", json={}).json()["archive"]
+
+    assert client.get("/api/v1/admin/archive", headers=tenant_b).json()["total"] == 0
+    assert (
+        client.get(f"/api/v1/admin/archive/{archive['id']}", headers=tenant_b).status_code
+        == 404
+    )
+    # Tenant B's key has no admin scope, so verification is forbidden outright.
+    assert (
+        client.post(
+            f"/api/v1/admin/archive/{archive['id']}/verify", headers=tenant_b
+        ).status_code
+        == 403
+    )
+
+
+def test_archive_is_skipped_when_disabled(client, monkeypatch):
+    monkeypatch.setattr(settings, "archive_enabled", False)
+    old_id = _create_trace(client, "no-archive-agent")
+    asyncio.run(_age_trace(old_id, days=400))
+
+    body = client.post("/api/v1/admin/retention/run", json={}).json()
+    assert body["archive"] is None
+    assert body["purged"]["traces"] == 1
+    assert client.get("/api/v1/admin/archive").json()["total"] == 0
+
+
+def test_legal_hold_does_not_archive(client, monkeypatch, tmp_path):
+    _enable_archive(monkeypatch, tmp_path)
+    old_id = _create_trace(client, "held-archive-agent")
+    asyncio.run(_age_trace(old_id, days=400))
+    client.patch("/api/v1/admin/retention", json={"legal_hold": True})
+
+    body = client.post("/api/v1/admin/retention/run", json={}).json()
+    assert body["legal_hold"] is True
+    assert body["archive"] is None
+    assert body["purged"]["traces"] == 0
+    assert client.get(f"/api/v1/traces/{old_id}").status_code == 200

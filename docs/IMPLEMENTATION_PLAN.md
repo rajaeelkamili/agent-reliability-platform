@@ -336,6 +336,22 @@ shared `Pagination` component shows the visible range, current page, and disable
 - CI's `dr` job provisions the runtime role, migrates, and runs the full dump → restore → verify
   path against a disposable PostgreSQL service.
 
+### 10.14 Cold telemetry archive (complete)
+
+- Migration `c7d8e9f0a1b2` adds append-only `telemetry_archives` (RLS; runtime role limited to
+  SELECT/INSERT) storing the object path, gzip size, SHA-256, window and trace/span counts.
+- With `ARCHIVE_ENABLED=true`, retention writes expired traces and their spans to
+  `<tenant>/dt=<YYYY-MM>/<archive-id>.ndjson.gz` **before** deleting them, in the same
+  transaction. A failed write rolls the purge back.
+- `GET /api/v1/admin/archive`, `GET /api/v1/admin/archive/{id}` and
+  `POST /api/v1/admin/archive/{id}/verify` expose manifests and checksum/count verification.
+- `LocalArchiveStore` is the default (`ARCHIVE_DIR`, mounted as the `archives` volume in
+  Compose); `put_file`/`read` is the seam for S3/MinIO. ClickHouse remains gated by ADR 0001's
+  measured triggers.
+- Covered by `tests/test_archive.py` (archive-before-purge, dry run, tamper detection, tenant
+  scoping, disabled storage, legal hold) and the Settings console lists and verifies archives.
+- The DR drill now also checks `telemetry_archives` RLS and append-only grants.
+
 ### Remaining
 
 None in the current Phase 10 scope.

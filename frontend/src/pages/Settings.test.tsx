@@ -85,6 +85,7 @@ function apiHandler(overrides: Record<string, unknown> = {}) {
     if (path === "/admin/retention") return retentionPolicy;
     if (path.startsWith("/auth/keys?")) return page([existingKey], 1);
     if (path.startsWith("/audit?")) return page([]);
+    if (path.startsWith("/admin/archive?")) return page([]);
     if (path in overrides) return overrides[path];
     throw new Error(`unexpected request to ${path}`);
   }) as typeof api;
@@ -231,5 +232,52 @@ describe("Settings", () => {
       );
     });
     expect(await screen.findByText("Retention policy saved.")).toBeInTheDocument();
+  });
+
+  it("lists cold archives and verifies the recorded checksum", async () => {
+    const archive = {
+      id: "a1",
+      path: "t1/dt=2026-01/a1.ndjson.gz",
+      format: "ndjson.gz",
+      cutoff_at: "2026-01-01T00:00:00Z",
+      window_started_at: "2025-11-01T00:00:00Z",
+      window_ended_at: "2025-11-02T00:00:00Z",
+      trace_count: 3,
+      span_count: 9,
+      size_bytes: 2048,
+      sha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      created_at: "2026-01-02T00:00:00Z",
+    };
+    vi.mocked(api).mockImplementation(
+      (async (path: string) => {
+        if (path === "/auth/me") return principal;
+        if (path === "/admin/retention") return retentionPolicy;
+        if (path.startsWith("/auth/keys?")) return page([existingKey], 1);
+        if (path.startsWith("/audit?")) return page([]);
+        if (path.startsWith("/admin/archive?")) return page([archive], 1);
+        if (path.endsWith("/verify")) {
+          return {
+            id: archive.id,
+            ok: true,
+            problems: [],
+            sha256_expected: archive.sha256,
+            sha256_actual: archive.sha256,
+          };
+        }
+        throw new Error(`unexpected request to ${path}`);
+      }) as typeof api,
+    );
+
+    const user = userEvent.setup();
+    renderSettings();
+
+    expect(await screen.findByText("Cold archive")).toBeInTheDocument();
+    expect(screen.getByText("3 traces · 9 spans")).toBeInTheDocument();
+    expect(screen.getByText("2.0 KB")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /verify/i }));
+    expect(
+      await screen.findByText(/checksum and record counts match/i),
+    ).toBeInTheDocument();
   });
 });

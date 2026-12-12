@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Archive,
   Database,
   KeyRound,
   Lock,
@@ -81,13 +82,59 @@ type RetentionPolicyResponse = {
   updated_at: string | null;
 };
 
+type ArchiveSummary = {
+  id: string | null;
+  path: string;
+  trace_count: number;
+  span_count: number;
+  size_bytes: number;
+  sha256: string | null;
+  window_started_at: string | null;
+  window_ended_at: string | null;
+};
+
 type RetentionRunResponse = {
   dry_run: boolean;
   policy: Record<string, number | null>;
   purged: Record<string, number>;
   legal_hold: boolean;
   legal_hold_reason: string | null;
+  archive: ArchiveSummary | null;
 };
+
+type ArchiveRead = {
+  id: string;
+  path: string;
+  format: string;
+  cutoff_at: string;
+  window_started_at: string | null;
+  window_ended_at: string | null;
+  trace_count: number;
+  span_count: number;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+};
+
+type ArchiveVerifyResponse = {
+  id: string;
+  ok: boolean;
+  problems: string[];
+  sha256_expected: string;
+  sha256_actual: string;
+};
+
+function fmtBytes(value: number): string {
+  if (value < 1024) return `${value} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let size = value / 1024;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(size >= 10 ? 0 : 1)} ${units[unit]}`;
+}
 
 type AuditEvent = {
   id: string;
@@ -237,6 +284,27 @@ export default function Settings() {
     retry: false,
   });
 
+  const archives = usePagedQuery<ArchiveRead>(["archives"], "/admin/archive", 5, {
+    enabled: canRead,
+    retry: false,
+  });
+
+  const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
+
+  const verifyArchive = useMutation({
+    mutationFn: (id: string) =>
+      api<ArchiveVerifyResponse>(`/admin/archive/${id}/verify`, { method: "POST" }),
+    onSuccess: (data) => {
+      setArchiveNotice(
+        data.ok
+          ? "Archive verified: checksum and record counts match."
+          : `Archive check failed: ${data.problems.join(", ")}.`,
+      );
+    },
+    onError: (err) =>
+      setArchiveNotice(err instanceof Error ? err.message : "Could not verify the archive."),
+  });
+
   const [retentionDraft, setRetentionDraft] = useState<Record<string, string>>({});
   const [retentionSyncedAt, setRetentionSyncedAt] = useState<string | null>(null);
   const [holdReason, setHoldReason] = useState("");
@@ -317,10 +385,16 @@ export default function Settings() {
         return;
       }
       const total = Object.values(data.purged).reduce((sum, count) => sum + count, 0);
+      const archived =
+        data.archive && !data.dry_run
+          ? ` Archived ${data.archive.trace_count} trace${
+              data.archive.trace_count === 1 ? "" : "s"
+            } (${data.archive.span_count} spans) before deletion.`
+          : "";
       setRetentionNotice(
         data.dry_run
           ? `Preview: ${total} row${total === 1 ? "" : "s"} would be deleted.`
-          : `Deleted ${total} row${total === 1 ? "" : "s"}.`,
+          : `Deleted ${total} row${total === 1 ? "" : "s"}.${archived}`,
       );
       setRetentionError(null);
     },
@@ -630,7 +704,7 @@ export default function Settings() {
         <Card>
           <CardHeader
             title="Data retention"
-            description="Operational history only. Registry and governance records are never purged."
+            description="Operational history only. Registry and governance records are never purged; traces are archived first when cold storage is enabled."
             action={
               <Badge tone={retention.data?.legal_hold ? "danger" : "neutral"}>
                 {retention.data?.legal_hold ? "legal hold" : "no hold"}
@@ -809,6 +883,96 @@ export default function Settings() {
                   </div>
                 )}
               </>
+            )}
+          </div>
+        </Card>
+      )}
+
+      {canRead && archives.total > 0 && (
+        <Card>
+          <CardHeader
+            title="Cold archive"
+            description="Expired traces are written to compressed objects before retention deletes them. Verify a copy against the checksum recorded at archive time."
+            action={<Badge tone="neutral">{archives.total} archives</Badge>}
+          />
+          <div className="mt-2">
+            {archiveNotice && (
+              <p className="mx-5 mb-3 rounded-xl border border-line bg-ink-50 px-4 py-2.5 text-xs text-ink-600">
+                {archiveNotice}
+              </p>
+            )}
+            {archives.isLoading ? (
+              <div className="space-y-2 px-5 pb-5">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-10 animate-pulse rounded-lg bg-ink-100/70" />
+                ))}
+              </div>
+            ) : (
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Archived</Th>
+                    <Th>Window</Th>
+                    <Th>Records</Th>
+                    <Th>Size</Th>
+                    <Th>SHA-256</Th>
+                    {isAdmin && <Th className="text-right">Verify</Th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {(archives.data?.items ?? []).map((item) => (
+                    <tr key={item.id} className="transition-colors hover:bg-ink-50/60">
+                      <Td>
+                        <span className="text-[11px] text-ink-400">{fmtDate(item.created_at)}</span>
+                      </Td>
+                      <Td>
+                        <span className="text-[11px] text-ink-500">
+                          {item.window_started_at ? fmtDate(item.window_started_at) : "—"} →{" "}
+                          {item.window_ended_at ? fmtDate(item.window_ended_at) : "—"}
+                        </span>
+                      </Td>
+                      <Td>
+                        <span className="text-[11px] text-ink-500">
+                          {item.trace_count} traces · {item.span_count} spans
+                        </span>
+                      </Td>
+                      <Td>
+                        <span className="text-[11px] text-ink-500">{fmtBytes(item.size_bytes)}</span>
+                      </Td>
+                      <Td>
+                        <code className="font-mono text-[10px] text-ink-400">
+                          {item.sha256.slice(0, 12)}…
+                        </code>
+                      </Td>
+                      {isAdmin && (
+                        <Td>
+                          <div className="flex justify-end">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              loading={verifyArchive.isPending && verifyArchive.variables === item.id}
+                              disabled={verifyArchive.isPending}
+                              onClick={() => verifyArchive.mutate(item.id)}
+                            >
+                              <Archive size={13} />
+                              Verify
+                            </Button>
+                          </div>
+                        </Td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+            {!archives.isLoading && archives.total > 5 && (
+              <Pagination
+                page={archives.page}
+                pageSize={archives.pageSize}
+                total={archives.total}
+                onPage={archives.setPage}
+                label="archives"
+              />
             )}
           </div>
         </Card>

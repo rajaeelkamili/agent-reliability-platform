@@ -1,19 +1,24 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.auth import Principal, require_admin, require_read
 from app.db.session import get_db
 from app.schemas.admin import (
+    ArchiveList,
+    ArchiveRead,
+    ArchiveVerifyResponse,
     RetentionPolicyResponse,
     RetentionPolicyUpdate,
     RetentionRunRequest,
     RetentionRunResponse,
 )
+from app.services import archive as archive_svc
 from app.services.audit import actor_from, record
 from app.services.retention import (
     POLICY_FIELDS,
@@ -103,6 +108,7 @@ async def run_retention(
         policy_from_settings(settings),
         dry_run=dry_run,
         audit_actor=actor_from(principal),
+        archive_store=archive_svc.archive_store(),
     )
     return RetentionRunResponse(
         dry_run=dry_run,
@@ -110,4 +116,54 @@ async def run_retention(
         purged=result["counts"],
         legal_hold=result["legal_hold"],
         legal_hold_reason=result["legal_hold_reason"],
+        archive=result["archive"],
     )
+
+
+@router.get("/archive", response_model=ArchiveList)
+async def list_archives(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    principal: Principal = Depends(require_read),
+    db: AsyncSession = Depends(get_db),
+):
+    rows, total = await archive_svc.list_archives(
+        db, principal.tenant_id, limit, offset
+    )
+    return ArchiveList(
+        items=[ArchiveRead.model_validate(row) for row in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/archive/{archive_id}", response_model=ArchiveRead)
+async def get_archive(
+    archive_id: UUID,
+    principal: Principal = Depends(require_read),
+    db: AsyncSession = Depends(get_db),
+):
+    row = await archive_svc.get_archive(db, principal.tenant_id, archive_id)
+    if row is None:
+        raise HTTPException(404, "archive not found")
+    return ArchiveRead.model_validate(row)
+
+
+@router.post("/archive/{archive_id}/verify", response_model=ArchiveVerifyResponse)
+async def verify_archive(
+    archive_id: UUID,
+    principal: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Re-read the archived object and compare it with its manifest."""
+    store = archive_svc.archive_store()
+    if store is None:
+        raise HTTPException(409, "archive storage is disabled")
+    try:
+        result = await archive_svc.verify_archive(
+            db, principal.tenant_id, archive_id, store
+        )
+    except LookupError:
+        raise HTTPException(404, "archive not found") from None
+    return ArchiveVerifyResponse(**result)

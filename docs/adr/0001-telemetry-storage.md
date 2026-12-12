@@ -46,3 +46,23 @@ retention must be operated carefully; a future migration to a columnar store is 
 - ClickHouse from day one: rejected until measured; adds operational surface without evidence.
 - Elasticsearch/OpenSearch: rejected for trace analytics; weaker relational tenancy.
 - Object storage only: rejected; poor interactive query latency.
+
+## Addendum (2026-12-12) — cold archive tier implemented
+
+Retention now has a cold tier instead of a hard delete:
+
+- When `ARCHIVE_ENABLED=true`, expired traces and spans are written to a compressed
+  object (`ndjson.gz`, one JSON record per line) before the purge deletes them. The
+  write and the delete share the retention transaction: a failed archive rolls the purge
+  back.
+- `telemetry_archives` is the append-only index (path, size, SHA-256, counts, window).
+  The runtime role cannot update or delete a manifest, so the record that data was
+  captured is itself tamper-evident.
+- Verification re-reads the object and compares checksum, size and counts; it is exposed
+  as `POST /api/v1/admin/archive/{id}/verify`.
+- The store interface (`put_file`/`read`) is the seam for S3/MinIO. NDJSON keeps the
+  archive portable and re-ingestable into a columnar engine.
+
+This does **not** change the ClickHouse decision: the measured triggers above still gate
+adoption, and no ClickHouse service is deployed. When a trigger is hit, the archive is
+the backfill source for the columnar store and the manifest remains the index of record.

@@ -45,10 +45,15 @@ TENANT_TABLES: tuple[str, ...] = (
     "spans",
     "retention_policies",
     "audit_events",
+    "telemetry_archives",
 )
 
 # Append-only history: the runtime role must never gain UPDATE or DELETE here.
-APPEND_ONLY_TABLES: tuple[str, ...] = ("audit_events", "dataset_versions")
+APPEND_ONLY_TABLES: tuple[str, ...] = (
+    "audit_events",
+    "dataset_versions",
+    "telemetry_archives",
+)
 
 # Control-plane tables carry `tenant_id` but stay outside RLS because
 # authentication has to resolve a key before a tenant is known.

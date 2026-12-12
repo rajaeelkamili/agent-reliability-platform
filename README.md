@@ -12,6 +12,7 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 > retries and a dead-letter stream, a configurable
 > retention job with per-tenant overrides and legal holds, an append-only audit trail,
 > immutable dataset versions pinned per evaluation run, a Redis-shared rate limiter,
+> a cold telemetry archive that writes expired traces to compressed objects before deletion,
 > a restore drill that verifies RLS and append-only grants,
 > PostgreSQL row-level security with a non-owner runtime role, and a full React
 > console with server and client pagination. Synchronous execution remains the default. See
@@ -120,6 +121,8 @@ See `backend/.env.example`. Important settings:
 | `WORKER_MAX_ATTEMPTS` | Attempts before a failed job goes to the dead-letter stream |
 | `RETENTION_ENABLED` | Gate the scheduled retention job |
 | `RETENTION_*_DAYS` | Per-table retention windows (non-positive keeps forever) |
+| `ARCHIVE_ENABLED` | Archive expired traces/spans before retention deletes them |
+| `ARCHIVE_DIR` | Durable directory (or mounted volume) for archive objects |
 
 ## Tests
 
@@ -199,11 +202,16 @@ open local backend.
   retries are at-least-once and dead-lettered after `WORKER_MAX_ATTEMPTS`.
 - Retention uses global `RETENTION_*` defaults; each tenant can override any window or set a legal
   hold through `GET/PATCH /api/v1/admin/retention` and the Settings console. The scheduled job and
-  the admin run both apply the tenant's effective policy.
+  the admin run both apply the tenant's effective policy. With `ARCHIVE_ENABLED=true`, expired
+  traces are written to a compressed object and indexed by an append-only manifest before they are
+  deleted; `POST /api/v1/admin/archive/{id}/verify` re-checks the stored checksum and counts.
 - The judge evaluator is uncalibrated by default and its runs fail until the evaluator version is
   calibrated against a labelled set (candidate answer, reference answer, and 0/1 label per item).
 - Tenant isolation is enforced in application filters and by PostgreSQL RLS on every tenant table.
   RLS only takes effect when `DATABASE_APP_URL` connects as a non-owner role; Compose provisions
   `aether_app`, while local runs that only set `DATABASE_URL` connect as the owner and bypass it.
 - All list endpoints are paginated (`limit`/`offset`, `{items,total,limit,offset}`); the console
-  currently renders the first page of each list.
+  paginates server-backed tables and locally filtered lists through shared controls.
+- Archiving writes to the local filesystem by default. An S3/MinIO store implements the same
+  `put_file`/`read` interface; the archive is not a queryable analytical store — ClickHouse remains
+  gated by the triggers in ADR 0001.

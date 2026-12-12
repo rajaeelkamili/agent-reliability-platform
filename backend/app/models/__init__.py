@@ -1,3 +1,4 @@
+from app.models.archive import TelemetryArchive
 from app.models.entities import (
     SLO,
     BenchmarkResult,
@@ -53,4 +54,5 @@ __all__ = [
     "Span",
     "Tenant",
     "TenantRetentionPolicy",
+    "TelemetryArchive",
 ]

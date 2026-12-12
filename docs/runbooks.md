@@ -57,6 +57,28 @@
 - Every retention run and policy change is written to `audit_events` and is never purged.
   `GET /api/v1/audit` lists the tenant's history; the runtime role cannot update or delete it.
 
+### Cold archive
+
+- Set `ARCHIVE_ENABLED=true` and `ARCHIVE_DIR` to a durable path (Compose mounts the
+  `archives` volume at `/data/archive` for the API and worker). With archiving on, an
+  expired-trace purge first writes the traces and their spans to
+  `<tenant>/dt=<YYYY-MM>/<archive-id>.ndjson.gz`, then deletes them in the same
+  transaction. If the write fails, the purge is rolled back — data is never deleted
+  without a recorded copy.
+- Every archive has one append-only manifest in `telemetry_archives` with the object
+  path, gzip size, SHA-256 and trace/span counts. The runtime role can insert and read
+  manifests but cannot update or delete them.
+- `GET /api/v1/admin/archive` lists manifests; `GET /api/v1/admin/archive/{id}` returns
+  one. `POST /api/v1/admin/archive/{id}/verify` re-reads the object and compares the
+  checksum, size and record counts — use it after a restore or storage move.
+- `POST /api/v1/admin/retention/run` with `dry_run=true` reports the number of traces and
+  spans that would be archived without writing an object.
+- Local disk is the default store. The storage interface (`put_file`/`read`) is the seam
+  for an S3/MinIO or columnar cold store; keep the manifest table as the index.
+- ClickHouse is still gated by the measured triggers in ADR 0001. The archive is the
+  supported cold tier until then, and it can be re-ingested into a columnar store
+  without changing the retention contract.
+
 ## Monitoring stack
 
 - Compose runs Prometheus (`:9090`) and Grafana (`:3000`). The Grafana admin password comes from

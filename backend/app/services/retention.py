@@ -26,6 +26,7 @@ from app.models.entities import (
 )
 from app.models.tenancy import TenantRetentionPolicy
 from app.models.trace import AgentTrace
+from app.services.archive import ArchiveResult, ArchiveStore, archive_tenant
 from app.services.audit import Actor, record
 
 POLICY_FIELDS = (
@@ -172,12 +173,14 @@ async def purge_tenant(
     now: datetime | None = None,
     dry_run: bool = False,
     legal_hold: bool = False,
-) -> dict[str, int]:
+    archive_store: ArchiveStore | None = None,
+) -> tuple[dict[str, int], ArchiveResult | None]:
     """Delete operational rows older than the policy window for one tenant.
 
-    Returns a per-table count of rows that were (or would be) deleted. The caller
-    owns the transaction; this function commits on success. A legal hold short-circuits
-    the purge and reports zero for every table.
+    Returns the per-table count of rows that were (or would be) deleted plus the
+    archive written for expired traces, if any. The caller owns the transaction;
+    this function commits on success. A legal hold short-circuits the purge and
+    reports zero for every table.
     """
     now = now or datetime.now(UTC)
     counts: dict[str, int] = {}
@@ -209,7 +212,17 @@ async def purge_tenant(
 
     if legal_hold:
         await db.rollback()
-        return {entry[0]: 0 for entry in plan}
+        return {entry[0]: 0 for entry in plan}, None
+
+    archive: ArchiveResult | None = None
+    if archive_store is not None and policy.trace_days is not None:
+        archive = await archive_tenant(
+            db,
+            tenant_id,
+            now - timedelta(days=policy.trace_days),
+            archive_store,
+            dry_run=dry_run,
+        )
 
     for label, model, column, days, criteria in plan:
         if days is None:
@@ -222,7 +235,7 @@ async def purge_tenant(
         await db.rollback()
     else:
         await db.commit()
-    return counts
+    return counts, archive
 
 
 async def purge_tenant_effective(
@@ -233,6 +246,7 @@ async def purge_tenant_effective(
     now: datetime | None = None,
     dry_run: bool = False,
     audit_actor: Actor | None = None,
+    archive_store: ArchiveStore | None = None,
 ) -> dict[str, Any]:
     """Resolve a tenant's overrides and legal hold, then purge (or count)."""
     await set_tenant_context(db, tenant_id)
@@ -246,13 +260,14 @@ async def purge_tenant_effective(
     }
     legal_hold = bool(row.legal_hold) if row is not None else False
     legal_hold_reason = row.legal_hold_reason if row is not None else None
-    counts = await purge_tenant(
+    counts, archive = await purge_tenant(
         db,
         tenant_id,
         effective,
         now=now,
         dry_run=dry_run,
         legal_hold=legal_hold,
+        archive_store=archive_store,
     )
     result = {
         "counts": counts,
@@ -260,6 +275,7 @@ async def purge_tenant_effective(
         "override": override,
         "legal_hold": legal_hold,
         "legal_hold_reason": legal_hold_reason,
+        "archive": archive.summary() if archive is not None else None,
     }
     if audit_actor is not None:
         await record(
@@ -272,6 +288,18 @@ async def purge_tenant_effective(
                 "dry_run": dry_run,
                 "legal_hold": legal_hold,
                 "counts": counts,
+                "archive": (
+                    {
+                        "id": str(archive.id) if archive.id else None,
+                        "trace_count": archive.trace_count,
+                        "span_count": archive.span_count,
+                        "size_bytes": archive.size_bytes,
+                        "sha256": archive.sha256,
+                        "dry_run": archive.dry_run,
+                    }
+                    if archive is not None
+                    else None
+                ),
             },
         )
         await db.commit()
@@ -279,7 +307,12 @@ async def purge_tenant_effective(
 
 
 async def purge_all_tenants(
-    db: AsyncSession, policy: RetentionPolicy, *, now: datetime | None = None, dry_run: bool = False
+    db: AsyncSession,
+    policy: RetentionPolicy,
+    *,
+    now: datetime | None = None,
+    dry_run: bool = False,
+    archive_store: ArchiveStore | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Run retention for every tenant. Used by the scheduled job."""
     from app.models.tenancy import Tenant
@@ -289,6 +322,12 @@ async def purge_all_tenants(
     results: dict[str, dict[str, Any]] = {}
     for tenant_id in tenant_ids:
         results[str(tenant_id)] = await purge_tenant_effective(
-            db, tenant_id, policy, now=now, dry_run=dry_run, audit_actor=actor
+            db,
+            tenant_id,
+            policy,
+            now=now,
+            dry_run=dry_run,
+            audit_actor=actor,
+            archive_store=archive_store,
         )
     return results
