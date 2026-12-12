@@ -126,7 +126,11 @@ See `backend/.env.example`. Important settings:
 | `RETENTION_ENABLED` | Gate the scheduled retention job |
 | `RETENTION_*_DAYS` | Per-table retention windows (non-positive keeps forever) |
 | `ARCHIVE_ENABLED` | Archive expired traces/spans before retention deletes them |
-| `ARCHIVE_DIR` | Durable directory (or mounted volume) for archive objects |
+| `ARCHIVE_BACKEND` | `local` (default) or `s3` for S3/MinIO/R2 |
+| `ARCHIVE_DIR` | Durable directory (or mounted volume) for local objects |
+| `ARCHIVE_S3_BUCKET` / `ARCHIVE_S3_PREFIX` | Bucket and optional key prefix for the S3 backend |
+| `ARCHIVE_S3_ENDPOINT_URL` | Custom endpoint for MinIO/R2 (empty for AWS S3) |
+| `ARCHIVE_S3_REGION` | Region for the S3 client; credentials use the AWS chain |
 
 ## Tests
 
@@ -217,7 +221,7 @@ open local backend.
   `aether_app`, while local runs that only set `DATABASE_URL` connect as the owner and bypass it.
 - All list endpoints are paginated (`limit`/`offset`, `{items,total,limit,offset}`); the console
   paginates server-backed tables and locally filtered lists through shared controls.
-- Archiving writes to the local filesystem by default. An S3/MinIO store implements the same
-  `put_file`/`read` interface; the archive is not a queryable analytical store — ClickHouse remains
+- Archiving writes to local disk by default; `ARCHIVE_BACKEND=s3` targets S3/MinIO/R2 with
+  the optional `[s3]` extra. The archive is not a queryable analytical store — ClickHouse remains
   gated by the triggers in ADR 0001. Retrieval reads and scans one archive object, so a single huge
   archive object takes longer to search than a columnar index would.

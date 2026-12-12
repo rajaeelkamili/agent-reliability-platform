@@ -73,7 +73,14 @@ class Settings(BaseSettings):
     # compressed object under ARCHIVE_DIR before deleting them; a manifest row
     # records the checksum and counts. Keep the directory on durable storage.
     archive_enabled: bool = False
+    # local writes under ARCHIVE_DIR; s3 uses an S3-compatible bucket
+    # (AWS S3, MinIO, R2) and the standard AWS credential chain.
+    archive_backend: str = "local"
     archive_dir: str = "./data/archive"
+    archive_s3_bucket: str = ""
+    archive_s3_prefix: str = ""
+    archive_s3_endpoint_url: str = ""
+    archive_s3_region: str = "us-east-1"
 
     # Worker. Synchronous execution keeps the v1 contract; enable to queue runs.
     async_execution: bool = False

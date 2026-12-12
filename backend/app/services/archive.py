@@ -116,6 +116,14 @@ class ArchiveUnavailable(RuntimeError):
     """The manifest exists but its object cannot be read or parsed."""
 
 
+def _object_parts(object_name: str) -> tuple[str, ...]:
+    """Validate a tenant-relative object name and split it into parts."""
+    name = PurePosixPath(object_name)
+    if name.is_absolute() or not name.parts or ".." in name.parts:
+        raise ValueError(f"invalid archive object name: {object_name!r}")
+    return name.parts
+
+
 class LocalArchiveStore:
     """Writes archive objects under a directory, atomically.
 
@@ -127,10 +135,7 @@ class LocalArchiveStore:
         self.root = Path(root).resolve()
 
     def _target(self, object_name: str) -> Path:
-        name = PurePosixPath(object_name)
-        if name.is_absolute() or not name.parts or ".." in name.parts:
-            raise ValueError(f"invalid archive object name: {object_name!r}")
-        target = (self.root / Path(*name.parts)).resolve()
+        target = (self.root / Path(*_object_parts(object_name))).resolve()
         if target != self.root and self.root not in target.parents:
             raise ValueError(f"archive object escapes the root: {object_name!r}")
         return target
@@ -151,11 +156,86 @@ class LocalArchiveStore:
         return self._target(object_name).read_bytes()
 
 
+class S3ArchiveStore:
+    """Archive objects in S3-compatible storage (AWS S3, MinIO, R2).
+
+    `boto3` is an optional dependency (`pip install 'aether-platform[s3]'`).
+    Credentials come from the standard AWS chain (environment, shared profile,
+    instance role); `ARCHIVE_S3_ENDPOINT_URL` points at MinIO or another
+    compatible service. Object paths stay tenant-relative in manifests; the
+    bucket and prefix are deployment configuration, not part of the record.
+    """
+
+    def __init__(
+        self,
+        bucket: str,
+        *,
+        prefix: str = "",
+        endpoint_url: str | None = None,
+        region: str = "us-east-1",
+    ) -> None:
+        try:
+            import boto3
+            from botocore.config import Config
+        except ImportError as exc:  # pragma: no cover - depends on install extras
+            raise RuntimeError(
+                "the s3 archive backend requires boto3: pip install '.[s3]'"
+            ) from exc
+        if not bucket:
+            raise RuntimeError("ARCHIVE_S3_BUCKET is required for the s3 backend")
+        self.bucket = bucket
+        self.prefix = prefix.strip("/")
+        self.client = boto3.client(
+            "s3",
+            endpoint_url=endpoint_url or None,
+            region_name=region or None,
+            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        )
+
+    def _key(self, object_name: str) -> str:
+        parts = _object_parts(object_name)
+        return "/".join((self.prefix, *parts)) if self.prefix else "/".join(parts)
+
+    def put_file(self, object_name: str, source: Path) -> StoredObject:
+        key = self._key(object_name)
+        digest = hashlib.sha256()
+        size = 0
+        with source.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(chunk)
+                size += len(chunk)
+        self.client.upload_file(str(source), self.bucket, key)
+        return StoredObject(path=object_name, size_bytes=size, sha256=digest.hexdigest())
+
+    def read(self, object_name: str) -> bytes:
+        from botocore.exceptions import ClientError
+
+        key = self._key(object_name)
+        try:
+            response = self.client.get_object(Bucket=self.bucket, Key=key)
+        except ClientError as exc:
+            code = str(exc.response.get("Error", {}).get("Code", ""))
+            if code in {"NoSuchKey", "404", "NotFound"}:
+                raise FileNotFoundError(key) from exc
+            raise OSError(f"S3 read failed: {code or 'unknown'}") from exc
+        return response["Body"].read()
+
+
 def archive_store() -> ArchiveStore | None:
     """The configured store, or None when archiving is disabled."""
     if not settings.archive_enabled:
         return None
-    return LocalArchiveStore(settings.archive_dir)
+    backend = (settings.archive_backend or "local").strip().lower()
+    if backend == "local":
+        return LocalArchiveStore(settings.archive_dir)
+    if backend == "s3":
+        return S3ArchiveStore(
+            settings.archive_s3_bucket,
+            prefix=settings.archive_s3_prefix,
+            endpoint_url=settings.archive_s3_endpoint_url or None,
+            region=settings.archive_s3_region,
+        )
+    raise RuntimeError(f"unknown ARCHIVE_BACKEND: {settings.archive_backend!r}")
 
 
 @dataclass(frozen=True)
@@ -451,9 +531,12 @@ def _verify_row(row: TelemetryArchive, store: ArchiveStore) -> dict[str, Any]:
     problems: list[str] = []
     try:
         actual = store.read(row.path)
-    except OSError:
+    except FileNotFoundError:
         actual = None
         problems.append("archive object missing")
+    except OSError:
+        actual = None
+        problems.append("archive object unreadable")
     except ValueError:
         actual = None
         problems.append("archive path rejected")

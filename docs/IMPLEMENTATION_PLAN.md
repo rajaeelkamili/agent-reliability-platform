@@ -387,6 +387,20 @@ shared `Pagination` component shows the visible range, current page, and disable
 - Covered by `Settings.test.tsx` (lookup enables only for a valid UUID, result renders, checksum
   verification still works).
 
+### 10.18 S3-compatible archive backend (complete)
+
+- `ARCHIVE_BACKEND=s3` selects `S3ArchiveStore`: AWS S3, MinIO or R2 through `boto3`
+  (optional `[s3]` extra), bucket + optional prefix, endpoint override and standard AWS
+  credential chain. Object names stay tenant-relative in manifests, so the bucket/prefix is
+  deployment configuration rather than archive data.
+- `boto3`/`moto` are test dependencies; `tests/test_archive.py` runs the full retention →
+  upload → verify → retrieve path against an in-process S3 mock and checks missing objects
+  map to `archive object missing`. Path traversal is rejected before any request.
+- Read failures distinguish missing (`FileNotFoundError`) from unreadable (`OSError`);
+  verification and retrieval return the same shapes for local and S3.
+- Compose and `.env.example` expose the backend, bucket, prefix, endpoint and region; the
+  local `archives` volume remains the default.
+
 ### Remaining
 
 None in the current Phase 10 scope.

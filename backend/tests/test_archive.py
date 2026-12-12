@@ -6,6 +6,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from sqlalchemy import update
 
 from app.config import settings
@@ -322,3 +323,75 @@ def test_archive_verify_job_skips_when_disabled(monkeypatch):
     result = asyncio.run(_run(None))
     assert result["enabled"] is False
     assert "ARCHIVE_ENABLED" in result["reason"]
+
+
+def _aws_test_env(monkeypatch) -> None:
+    for name, value in {
+        "AWS_ACCESS_KEY_ID": "testing",
+        "AWS_SECRET_ACCESS_KEY": "testing",
+        "AWS_SESSION_TOKEN": "testing",
+        "AWS_EC2_METADATA_DISABLED": "true",
+    }.items():
+        monkeypatch.setenv(name, value)
+
+
+def test_s3_backend_archives_verifies_and_retrieves(client, monkeypatch):
+    moto = pytest.importorskip("moto")
+    boto3 = pytest.importorskip("boto3")
+    _aws_test_env(monkeypatch)
+
+    with moto.mock_aws():
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket="aether-test-archive")
+        monkeypatch.setattr(settings, "archive_enabled", True)
+        monkeypatch.setattr(settings, "archive_backend", "s3")
+        monkeypatch.setattr(settings, "archive_s3_bucket", "aether-test-archive")
+        monkeypatch.setattr(settings, "archive_s3_prefix", "cold")
+        monkeypatch.setattr(settings, "archive_s3_region", "us-east-1")
+        monkeypatch.setattr(settings, "archive_s3_endpoint_url", "")
+
+        old_id = _create_trace(client, "s3-archive-agent")
+        _add_span(client, old_id, "plan")
+        asyncio.run(_age_trace(old_id, days=400))
+
+        body = client.post("/api/v1/admin/retention/run", json={}).json()
+        archive = body["archive"]
+        assert archive["trace_count"] == 1
+        assert archive["span_count"] == 1
+
+        key = f"cold/{archive['path']}"
+        stored = s3.get_object(Bucket="aether-test-archive", Key=key)["Body"].read()
+        records = [
+            json.loads(line)
+            for line in gzip.decompress(stored).decode("utf-8").splitlines()
+        ]
+        assert {record["type"] for record in records} == {"trace", "span"}
+
+        verified = client.post(f"/api/v1/admin/archive/{archive['id']}/verify")
+        assert verified.status_code == 200, verified.text
+        assert verified.json()["ok"] is True
+
+        retrieved = client.get(f"/api/v1/admin/archive/traces/{old_id}")
+        assert retrieved.status_code == 200, retrieved.text
+        assert retrieved.json()["trace"]["agent_name"] == "s3-archive-agent"
+
+        # A missing S3 object is reported as missing, not as a server error.
+        s3.delete_object(Bucket="aether-test-archive", Key=key)
+        missing = client.post(f"/api/v1/admin/archive/{archive['id']}/verify")
+        assert missing.status_code == 200
+        assert "archive object missing" in missing.json()["problems"]
+
+
+def test_s3_store_rejects_traversal(tmp_path, monkeypatch):
+    pytest.importorskip("moto")
+    pytest.importorskip("boto3")
+    _aws_test_env(monkeypatch)
+    from app.services.archive import S3ArchiveStore
+
+    store = S3ArchiveStore("bucket", prefix="cold")
+    for name in ("../escape", "/etc/passwd", "a/../../escape"):
+        try:
+            store.read(name)
+        except ValueError:
+            continue
+        raise AssertionError(f"{name!r} was accepted")

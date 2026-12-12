@@ -78,8 +78,14 @@
   same lookup by full trace UUID, with tokens, cost, archive size and the first spans.
 - `POST /api/v1/admin/retention/run` with `dry_run=true` reports the number of traces and
   spans that would be archived without writing an object.
-- Local disk is the default store. The storage interface (`put_file`/`read`) is the seam
-  for an S3/MinIO or columnar cold store; keep the manifest table as the index.
+- `ARCHIVE_BACKEND=local` (default) writes under `ARCHIVE_DIR` and Compose mounts the
+  `archives` volume. `ARCHIVE_BACKEND=s3` writes to `ARCHIVE_S3_BUCKET` under
+  `ARCHIVE_S3_PREFIX` through the AWS credential chain (`AWS_*`, profile or instance role);
+  set `ARCHIVE_S3_ENDPOINT_URL` for MinIO/R2 and install the extra with
+  `pip install '.[s3]'`. Manifests store tenant-relative paths, so changing the bucket or
+  prefix does not rewrite history.
+- The storage interface (`put_file`/`read`) keeps the retention flow independent of the
+  backend; the manifest table remains the index of record.
 - Run `python -m app.jobs.archive_verify` (optionally `--tenant <id>`) on a schedule to
   detect bit rot or a bad storage move. It re-reads every object and compares checksum,
   size, record shape and counts with the manifest, prints a JSON summary, and exits `1`

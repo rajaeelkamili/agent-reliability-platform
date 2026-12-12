@@ -64,8 +64,10 @@ Retention now has a cold tier instead of a hard delete:
   as `POST /api/v1/admin/archive/{id}/verify`. Retrieval is
   `GET /api/v1/admin/archive/traces/{trace_id}`, and `python -m app.jobs.archive_verify`
   scans every object on a schedule and exits non-zero on damage.
-- The store interface (`put_file`/`read`) is the seam for S3/MinIO. NDJSON keeps the
-  archive portable and re-ingestable into a columnar engine.
+- The store interface (`put_file`/`read`) has two implementations: local disk (default,
+  `ARCHIVE_DIR`) and S3-compatible object storage (`ARCHIVE_BACKEND=s3`, bucket/prefix and
+  the standard AWS credential chain, with an endpoint override for MinIO/R2). NDJSON keeps
+  the archive portable and re-ingestable into a columnar engine.
 
 This does **not** change the ClickHouse decision: the measured triggers above still gate
 adoption, and no ClickHouse service is deployed. When a trigger is hit, the archive is

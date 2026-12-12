@@ -75,7 +75,7 @@ This table supersedes the Phase 1 snapshot above.
 | Tenancy/authz | Implemented | DB-backed scoped keys, key lifecycle, console sign-in, application filters + PostgreSQL RLS with a non-owner runtime role |
 | Migrations | Implemented | Alembic chain + `alembic check` in CI |
 | Disaster recovery | Implemented | `dr_drill.py` restores a dump and verifies Alembic head, RLS, append-only grants and row parity; CI job |
-| Telemetry cold storage | Implemented | Archive-before-purge to gzip NDJSON with append-only manifest and checksum verification; ClickHouse remains trigger-gated |
+| Telemetry cold storage | Implemented | Archive-before-purge to gzip NDJSON behind local or S3-compatible storage, append-only manifest with checksum, scheduled integrity scan and trace-id retrieval; ClickHouse remains trigger-gated |
 | Async processing separation | Partial | Redis Streams worker for ingest, eval and benchmark runs with retries/dead-letter and metrics; synchronous by default |
 | Secrets/prompt redaction | Partial | Log/SDK redaction, request-body ceiling and scheduled retention; field-level redaction missing |
 | Tests | Partial | 125 backend + 17 SDK + 29 frontend unit + 3 Playwright e2e; load script with a published local baseline |
