@@ -62,7 +62,8 @@ Retention now has a cold tier instead of a hard delete:
   can be retrieved from cold storage without scanning the archive.
 - Verification re-reads the object and compares checksum, size and counts; it is exposed
   as `POST /api/v1/admin/archive/{id}/verify`. Retrieval is
-  `GET /api/v1/admin/archive/traces/{trace_id}`.
+  `GET /api/v1/admin/archive/traces/{trace_id}`, and `python -m app.jobs.archive_verify`
+  scans every object on a schedule and exits non-zero on damage.
 - The store interface (`put_file`/`read`) is the seam for S3/MinIO. NDJSON keeps the
   archive portable and re-ingestable into a columnar engine.
 

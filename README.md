@@ -49,6 +49,9 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 - Alembic migrations, readiness checks, structured JSON logs with redaction, Prometheus metrics.
 - Queued ingestion and evaluation/benchmark runs on a Redis Streams worker with retries,
   dead-lettering, and worker metrics; synchronous execution remains the default.
+- Retention with per-tenant overrides and legal holds; expired traces are archived to compressed
+  objects behind an append-only manifest, verified by a scheduled integrity job and retrievable
+  by trace id.
 - Provisioned Prometheus + Grafana stack with the AETHER overview dashboard, plus a reproducible
   load-test script with a published local baseline (`docs/load-testing.md`).
 - React/TypeScript console: sign-in with a scoped key, API-key lifecycle, dashboard, traces with

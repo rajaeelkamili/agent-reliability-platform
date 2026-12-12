@@ -345,7 +345,19 @@ async def archive_tenant(
 
 def _read_lines(data: bytes) -> list[dict[str, Any]]:
     text = gzip.decompress(data).decode("utf-8")
-    return [json.loads(line) for line in text.splitlines() if line]
+    records: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        if not line:
+            continue
+        item = json.loads(line)
+        if (
+            not isinstance(item, dict)
+            or item.get("type") not in {"trace", "span"}
+            or not isinstance(item.get("record"), dict)
+        ):
+            raise ValueError("malformed archive record")
+        records.append(item)
+    return records
 
 
 async def get_archive(
@@ -435,20 +447,16 @@ async def list_archives(
     return list(rows), total
 
 
-async def verify_archive(
-    db: AsyncSession, tenant_id: uuid.UUID, archive_id: uuid.UUID, store: ArchiveStore
-) -> dict[str, Any]:
-    """Re-read a manifest's object and compare size, checksum and counts."""
-    row = await get_archive(db, tenant_id, archive_id)
-    if row is None:
-        raise LookupError("archive not found")
-
+def _verify_row(row: TelemetryArchive, store: ArchiveStore) -> dict[str, Any]:
     problems: list[str] = []
     try:
         actual = store.read(row.path)
     except OSError:
         actual = None
         problems.append("archive object missing")
+    except ValueError:
+        actual = None
+        problems.append("archive path rejected")
 
     if actual is None:
         actual_sha = ""
@@ -487,4 +495,65 @@ async def verify_archive(
         "trace_count_actual": traces,
         "span_count_expected": row.span_count,
         "span_count_actual": spans,
+    }
+
+
+async def verify_archive(
+    db: AsyncSession, tenant_id: uuid.UUID, archive_id: uuid.UUID, store: ArchiveStore
+) -> dict[str, Any]:
+    """Re-read a manifest's object and compare size, checksum and counts."""
+    row = await get_archive(db, tenant_id, archive_id)
+    if row is None:
+        raise LookupError("archive not found")
+    return _verify_row(row, store)
+
+
+async def verify_all_archives(
+    db: AsyncSession,
+    store: ArchiveStore,
+    *,
+    tenant_id: uuid.UUID | None = None,
+) -> dict[str, Any]:
+    """Check every archive object, continuing past individual failures.
+
+    Intended for a scheduled bit-rot scan. A missing or damaged object is
+    reported in `failures` instead of aborting the scan, so one bad archive
+    does not hide the rest.
+    """
+    stmt = select(TelemetryArchive)
+    if tenant_id is not None:
+        stmt = stmt.where(TelemetryArchive.tenant_id == tenant_id)
+    rows = (
+        (await db.execute(stmt.order_by(TelemetryArchive.created_at, TelemetryArchive.id)))
+        .scalars()
+        .all()
+    )
+
+    failures: list[dict[str, Any]] = []
+    for row in rows:
+        try:
+            result = _verify_row(row, store)
+        except Exception as exc:  # noqa: BLE001 - one bad object must not stop the scan
+            failures.append(
+                {
+                    "id": str(row.id),
+                    "path": row.path,
+                    "problems": [f"verification error: {type(exc).__name__}"],
+                }
+            )
+            continue
+        if not result["ok"]:
+            failures.append(
+                {
+                    "id": str(result["id"]),
+                    "path": result["path"],
+                    "problems": result["problems"],
+                }
+            )
+
+    return {
+        "checked": len(rows),
+        "failed": len(failures),
+        "ok": not failures,
+        "failures": failures,
     }

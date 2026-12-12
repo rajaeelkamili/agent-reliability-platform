@@ -21,3 +21,9 @@ WORKER_JOB_DURATION = Histogram(
     ("kind",),
     buckets=(0.05, 0.1, 0.5, 1, 2, 5, 10, 30, 60, 120, 300),
 )
+
+ARCHIVE_VERIFICATIONS = Counter(
+    "aether_archive_verifications_total",
+    "Cold archive integrity checks by outcome.",
+    ("outcome",),
+)

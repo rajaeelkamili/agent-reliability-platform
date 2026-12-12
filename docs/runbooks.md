@@ -79,6 +79,12 @@
   spans that would be archived without writing an object.
 - Local disk is the default store. The storage interface (`put_file`/`read`) is the seam
   for an S3/MinIO or columnar cold store; keep the manifest table as the index.
+- Run `python -m app.jobs.archive_verify` (optionally `--tenant <id>`) on a schedule to
+  detect bit rot or a bad storage move. It re-reads every object and compares checksum,
+  size, record shape and counts with the manifest, prints a JSON summary, and exits `1`
+  if any archive is missing, malformed or damaged. Counters are exposed as
+  `aether_archive_verifications_total{outcome="ok"|"damaged"}`. The job returns
+  `{"enabled": false}` and exits `0` when archiving is disabled.
 - ClickHouse is still gated by the measured triggers in ADR 0001. The archive is the
   supported cold tier until then, and it can be re-ingested into a columnar store
   without changing the retention contract.

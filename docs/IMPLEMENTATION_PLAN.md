@@ -363,6 +363,18 @@ shared `Pagination` component shows the visible range, current page, and disable
 - Covered by `tests/test_archive.py` (retrieval, unknown trace, disabled storage, missing object,
   tenant scoping). The DR drill verifies the new table's RLS and append-only grants.
 
+### 10.16 Scheduled archive integrity scan (complete)
+
+- `app/services/archive.py` exposes `verify_all_archives`, which checks every manifest and keeps
+  going past a damaged object; `verify_archive` shares the same row-level check. A valid gzip with
+  malformed records is reported as unreadable instead of raising.
+- `python -m app.jobs.archive_verify [--tenant ID]` re-reads each object, compares size, SHA-256
+  and trace/span counts, prints a JSON summary, and exits `1` when anything is missing or damaged.
+  It exits `0` with `{"enabled": false}` when archiving is off.
+- `aether_archive_verifications_total{outcome}` records healthy and damaged objects.
+- Covered by `tests/test_archive.py` (two archives, one corrupted, scan continues and reports it;
+  malformed records are rejected; disabled job skips cleanly).
+
 ### Remaining
 
 None in the current Phase 10 scope.

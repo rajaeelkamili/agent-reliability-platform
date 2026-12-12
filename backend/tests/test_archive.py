@@ -159,6 +159,23 @@ def test_verify_reports_a_missing_object(client, monkeypatch, tmp_path):
     assert "archive object missing" in body["problems"]
 
 
+def test_verify_reports_malformed_records(client, monkeypatch, tmp_path):
+    _enable_archive(monkeypatch, tmp_path)
+    old_id = _create_trace(client, "malformed-archive-agent")
+    asyncio.run(_age_trace(old_id, days=400))
+    archive = client.post("/api/v1/admin/retention/run", json={}).json()["archive"]
+
+    # Valid gzip, invalid archive: a record without a type or payload.
+    (Path(settings.archive_dir) / archive["path"]).write_bytes(
+        gzip.compress(b"{}\n", mtime=0)
+    )
+
+    body = client.post(f"/api/v1/admin/archive/{archive['id']}/verify").json()
+    assert body["ok"] is False
+    assert "unreadable archive" in body["problems"]
+    assert client.get(f"/api/v1/admin/archive/traces/{old_id}").status_code == 503
+
+
 def test_archived_trace_is_retrievable_by_id(client, monkeypatch, tmp_path):
     _enable_archive(monkeypatch, tmp_path)
     old_id = _create_trace(client, "retrievable-agent")
@@ -258,3 +275,50 @@ def test_legal_hold_does_not_archive(client, monkeypatch, tmp_path):
     assert body["archive"] is None
     assert body["purged"]["traces"] == 0
     assert client.get(f"/api/v1/traces/{old_id}").status_code == 200
+
+
+def _scan_archives():
+    from app.services.archive import LocalArchiveStore, verify_all_archives
+
+    async def scan():
+        async with SessionLocal() as db:
+            return await verify_all_archives(db, LocalArchiveStore(settings.archive_dir))
+
+    return asyncio.run(scan())
+
+
+def test_verify_all_archives_scans_every_object(client, monkeypatch, tmp_path):
+    _enable_archive(monkeypatch, tmp_path)
+    first = _create_trace(client, "scan-agent-one")
+    asyncio.run(_age_trace(first, days=400))
+    first_archive = client.post("/api/v1/admin/retention/run", json={}).json()["archive"]
+
+    second = _create_trace(client, "scan-agent-two")
+    asyncio.run(_age_trace(second, days=400))
+    second_archive = client.post("/api/v1/admin/retention/run", json={}).json()["archive"]
+
+    healthy = _scan_archives()
+    assert healthy == {"checked": 2, "failed": 0, "ok": True, "failures": []}
+
+    damaged = Path(settings.archive_dir) / first_archive["path"]
+    data = bytearray(damaged.read_bytes())
+    data[-1] ^= 0xFF
+    damaged.write_bytes(bytes(data))
+
+    # One bad object is reported, but the scan still checks the other archive.
+    summary = _scan_archives()
+    assert summary["checked"] == 2
+    assert summary["failed"] == 1
+    assert summary["ok"] is False
+    assert {item["id"] for item in summary["failures"]} == {first_archive["id"]}
+    assert "sha256 mismatch" in summary["failures"][0]["problems"]
+    assert second_archive["id"] not in {item["id"] for item in summary["failures"]}
+
+
+def test_archive_verify_job_skips_when_disabled(monkeypatch):
+    from app.jobs.archive_verify import _run
+
+    monkeypatch.setattr(settings, "archive_enabled", False)
+    result = asyncio.run(_run(None))
+    assert result["enabled"] is False
+    assert "ARCHIVE_ENABLED" in result["reason"]
