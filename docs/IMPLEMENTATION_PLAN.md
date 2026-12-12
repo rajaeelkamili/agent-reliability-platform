@@ -375,6 +375,18 @@ shared `Pagination` component shows the visible range, current page, and disable
 - Covered by `tests/test_archive.py` (two archives, one corrupted, scan continues and reports it;
   malformed records are rejected; disabled job skips cleanly).
 
+### 10.17 Console cold-archive retrieval (complete)
+
+- The Settings **Cold archive** card is always visible to read scope, shows an empty state when no
+  manifests exist, and keeps the admin checksum verification action.
+- A trace-id field validates UUIDs client-side and calls
+  `GET /api/v1/admin/archive/traces/{trace_id}`; the result shows agent/status, tokens, cost,
+  archive size and time, and the first spans from the object.
+- API errors (disabled storage, missing object, unknown trace) render inline instead of a blank
+  drawer.
+- Covered by `Settings.test.tsx` (lookup enables only for a valid UUID, result renders, checksum
+  verification still works).
+
 ### Remaining
 
 None in the current Phase 10 scope.

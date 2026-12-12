@@ -16,7 +16,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { api, clearStoredApiKey, getStoredApiKey, setStoredApiKey } from "../lib/api";
-import { fmtDate } from "../lib/format";
+import { fmtDate, fmtMoney, fmtMs, fmtNumber } from "../lib/format";
 import { usePagedQuery } from "../lib/pagination";
 import { Pagination } from "../components/Pagination";
 import {
@@ -123,6 +123,43 @@ type ArchiveVerifyResponse = {
   sha256_expected: string;
   sha256_actual: string;
 };
+
+type ArchivedSpan = {
+  id: string;
+  trace_id: string;
+  parent_span_id: string | null;
+  name: string;
+  kind: string;
+  status: string;
+  started_at: string;
+  ended_at: string | null;
+  latency_ms: number | null;
+  model: string | null;
+  tokens_input: number;
+  tokens_output: number;
+  cost_usd: number;
+  error: string | null;
+};
+
+type ArchivedTraceResponse = {
+  archive: ArchiveRead;
+  trace: {
+    id: string;
+    otel_trace_id: string | null;
+    agent_name: string;
+    status: string;
+    started_at: string;
+    ended_at: string | null;
+    is_complete: boolean;
+    total_tokens: number;
+    total_cost_usd: number;
+    metadata: Record<string, unknown>;
+  };
+  spans: ArchivedSpan[];
+};
+
+const TRACE_ID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function fmtBytes(value: number): string {
   if (value < 1024) return `${value} B`;
@@ -290,6 +327,9 @@ export default function Settings() {
   });
 
   const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
+  const [archiveTraceId, setArchiveTraceId] = useState("");
+  const [archiveTrace, setArchiveTrace] = useState<ArchivedTraceResponse | null>(null);
+  const [archiveLookupError, setArchiveLookupError] = useState<string | null>(null);
 
   const verifyArchive = useMutation({
     mutationFn: (id: string) =>
@@ -303,6 +343,21 @@ export default function Settings() {
     },
     onError: (err) =>
       setArchiveNotice(err instanceof Error ? err.message : "Could not verify the archive."),
+  });
+
+  const lookupArchive = useMutation({
+    mutationFn: (id: string) =>
+      api<ArchivedTraceResponse>(`/admin/archive/traces/${id}`),
+    onSuccess: (data) => {
+      setArchiveTrace(data);
+      setArchiveLookupError(null);
+    },
+    onError: (err) => {
+      setArchiveTrace(null);
+      setArchiveLookupError(
+        err instanceof Error ? err.message : "Could not read the archive.",
+      );
+    },
   });
 
   const [retentionDraft, setRetentionDraft] = useState<Record<string, string>>({});
@@ -888,14 +943,114 @@ export default function Settings() {
         </Card>
       )}
 
-      {canRead && archives.total > 0 && (
+      {canRead && (
         <Card>
           <CardHeader
             title="Cold archive"
-            description="Expired traces are written to compressed objects before retention deletes them. Verify a copy against the checksum recorded at archive time."
+            description="Expired traces are written to compressed objects before retention deletes them. Retrieve one by trace id, or verify a copy against the checksum recorded at archive time."
             action={<Badge tone="neutral">{archives.total} archives</Badge>}
           />
           <div className="mt-2">
+            <div className="mx-5 mb-4 rounded-xl border border-line bg-ink-50/50 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="min-w-0 flex-1">
+                  <label
+                    htmlFor="archive-trace-id"
+                    className="mb-1.5 block text-xs font-medium text-ink-600"
+                  >
+                    Retrieve a trace from cold storage
+                  </label>
+                  <input
+                    id="archive-trace-id"
+                    value={archiveTraceId}
+                    onChange={(event) => {
+                      setArchiveTraceId(event.target.value);
+                      setArchiveLookupError(null);
+                    }}
+                    placeholder="Paste a full trace UUID"
+                    spellCheck={false}
+                    className="field font-mono"
+                  />
+                </div>
+                <Button
+                  variant="secondary"
+                  disabled={!TRACE_ID_RE.test(archiveTraceId.trim()) || lookupArchive.isPending}
+                  loading={lookupArchive.isPending}
+                  onClick={() => lookupArchive.mutate(archiveTraceId.trim())}
+                >
+                  <Archive size={14} />
+                  Look up
+                </Button>
+              </div>
+              {archiveLookupError && (
+                <p className="mt-2 text-xs text-danger-600">{archiveLookupError}</p>
+              )}
+              {archiveTrace && (
+                <div className="mt-3 rounded-xl border border-accent-200 bg-white p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink-800">
+                        {archiveTrace.trace.agent_name}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-ink-500">
+                        {archiveTrace.trace.status} · started{" "}
+                        {fmtDate(archiveTrace.trace.started_at)} ·{" "}
+                        {archiveTrace.spans.length} span
+                        {archiveTrace.spans.length === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge tone="accent">Cold storage</Badge>
+                      <span className="text-[11px] text-ink-400">
+                        {fmtBytes(archiveTrace.archive.size_bytes)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {[
+                      ["Tokens", fmtNumber(archiveTrace.trace.total_tokens)],
+                      ["Cost", fmtMoney(archiveTrace.trace.total_cost_usd)],
+                      ["Spans", fmtNumber(archiveTrace.spans.length)],
+                      ["Archived", fmtDate(archiveTrace.archive.created_at)],
+                    ].map(([label, value]) => (
+                      <div key={label} className="rounded-lg bg-ink-50 px-3 py-2">
+                        <p className="text-[10px] uppercase tracking-wider text-ink-300">
+                          {label}
+                        </p>
+                        <p className="mt-0.5 text-xs font-medium text-ink-700">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  {archiveTrace.spans.length > 0 && (
+                    <div className="mt-3 space-y-1">
+                      {archiveTrace.spans.slice(0, 8).map((span) => (
+                        <div
+                          key={span.id}
+                          className="flex items-center justify-between gap-3 border-b border-line/60 pb-1 text-[11px] last:border-0"
+                        >
+                          <span className="truncate text-ink-600">
+                            <span className="font-mono text-[10px] text-ink-300">
+                              {span.kind}
+                            </span>{" "}
+                            {span.name}
+                          </span>
+                          <span className="shrink-0 text-ink-400">
+                            {span.model ? `${span.model} · ` : ""}
+                            {fmtMs(span.latency_ms)}
+                          </span>
+                        </div>
+                      ))}
+                      {archiveTrace.spans.length > 8 && (
+                        <p className="pt-1 text-[10px] text-ink-400">
+                          +{archiveTrace.spans.length - 8} more spans in archive{" "}
+                          {archiveTrace.archive.id.slice(0, 8)}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
             {archiveNotice && (
               <p className="mx-5 mb-3 rounded-xl border border-line bg-ink-50 px-4 py-2.5 text-xs text-ink-600">
                 {archiveNotice}
@@ -906,6 +1061,14 @@ export default function Settings() {
                 {[0, 1, 2].map((i) => (
                   <div key={i} className="h-10 animate-pulse rounded-lg bg-ink-100/70" />
                 ))}
+              </div>
+            ) : (archives.data?.items.length ?? 0) === 0 ? (
+              <div className="px-5 pb-5">
+                <EmptyState
+                  icon={Archive}
+                  title="No archives yet"
+                  description="When retention expires a trace with archiving enabled, its manifest appears here."
+                />
               </div>
             ) : (
               <Table>

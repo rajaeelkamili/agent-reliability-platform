@@ -234,7 +234,7 @@ describe("Settings", () => {
     expect(await screen.findByText("Retention policy saved.")).toBeInTheDocument();
   });
 
-  it("lists cold archives and verifies the recorded checksum", async () => {
+  it("lists cold archives, retrieves a trace and verifies the recorded checksum", async () => {
     const archive = {
       id: "a1",
       path: "t1/dt=2026-01/a1.ndjson.gz",
@@ -248,6 +248,40 @@ describe("Settings", () => {
       sha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
       created_at: "2026-01-02T00:00:00Z",
     };
+    const traceId = "11111111-1111-4111-8111-111111111111";
+    const archivedTrace = {
+      archive,
+      trace: {
+        id: traceId,
+        otel_trace_id: null,
+        agent_name: "archived-agent",
+        status: "completed",
+        started_at: "2025-11-01T12:00:00Z",
+        ended_at: "2025-11-01T12:00:01Z",
+        is_complete: true,
+        total_tokens: 120,
+        total_cost_usd: 0.0042,
+        metadata: {},
+      },
+      spans: [
+        {
+          id: "s1",
+          trace_id: traceId,
+          parent_span_id: null,
+          name: "plan",
+          kind: "llm",
+          status: "ok",
+          started_at: "2025-11-01T12:00:00Z",
+          ended_at: "2025-11-01T12:00:01Z",
+          latency_ms: 40,
+          model: "gpt-4o-mini",
+          tokens_input: 10,
+          tokens_output: 5,
+          cost_usd: 0.0004,
+          error: null,
+        },
+      ],
+    };
     vi.mocked(api).mockImplementation(
       (async (path: string) => {
         if (path === "/auth/me") return principal;
@@ -255,6 +289,7 @@ describe("Settings", () => {
         if (path.startsWith("/auth/keys?")) return page([existingKey], 1);
         if (path.startsWith("/audit?")) return page([]);
         if (path.startsWith("/admin/archive?")) return page([archive], 1);
+        if (path === `/admin/archive/traces/${traceId}`) return archivedTrace;
         if (path.endsWith("/verify")) {
           return {
             id: archive.id,
@@ -272,8 +307,22 @@ describe("Settings", () => {
     renderSettings();
 
     expect(await screen.findByText("Cold archive")).toBeInTheDocument();
-    expect(screen.getByText("3 traces · 9 spans")).toBeInTheDocument();
+    expect(await screen.findByText("3 traces · 9 spans")).toBeInTheDocument();
     expect(screen.getByText("2.0 KB")).toBeInTheDocument();
+
+    const lookup = screen.getByRole("button", { name: /look up/i });
+    const input = screen.getByLabelText("Retrieve a trace from cold storage");
+    await user.type(input, "not-a-uuid");
+    expect(lookup).toBeDisabled();
+
+    await user.clear(input);
+    await user.type(input, traceId);
+    await user.click(lookup);
+
+    expect(await screen.findByText("archived-agent")).toBeInTheDocument();
+    expect(screen.getByText("Cold storage")).toBeInTheDocument();
+    expect(screen.getByText(/1 span/)).toBeInTheDocument();
+    expect(api).toHaveBeenCalledWith(`/admin/archive/traces/${traceId}`);
 
     await user.click(screen.getByRole("button", { name: /verify/i }));
     expect(
