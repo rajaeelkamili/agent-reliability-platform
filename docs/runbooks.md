@@ -71,6 +71,10 @@
 - `GET /api/v1/admin/archive` lists manifests; `GET /api/v1/admin/archive/{id}` returns
   one. `POST /api/v1/admin/archive/{id}/verify` re-reads the object and compares the
   checksum, size and record counts — use it after a restore or storage move.
+- `GET /api/v1/admin/archive/traces/{trace_id}` retrieves a trace and its spans from cold
+  storage after it has left the hot tables. The append-only `archive_trace_entries` index
+  resolves the trace to one archive object, so retrieval does not scan the archive. A
+  missing object returns `503` rather than a false `404`.
 - `POST /api/v1/admin/retention/run` with `dry_run=true` reports the number of traces and
   spans that would be archived without writing an object.
 - Local disk is the default store. The storage interface (`put_file`/`read`) is the seam

@@ -352,6 +352,17 @@ shared `Pagination` component shows the visible range, current page, and disable
   scoping, disabled storage, legal hold) and the Settings console lists and verifies archives.
 - The DR drill now also checks `telemetry_archives` RLS and append-only grants.
 
+### 10.15 Archived trace retrieval (complete)
+
+- Migration `d8e9f0a1b2c3` adds append-only `archive_trace_entries` (RLS; runtime role limited to
+  SELECT/INSERT) indexing `(archive_id, trace_id)` with the tenant and start time.
+- Archiving writes the index rows with the manifest, so a trace id resolves to exactly one object.
+- `GET /api/v1/admin/archive/traces/{trace_id}` reads that object and returns the trace plus its
+  spans in the same shape as the hot endpoints. Unknown traces return `404`; a missing or corrupt
+  object returns `503`; disabled storage returns `409`.
+- Covered by `tests/test_archive.py` (retrieval, unknown trace, disabled storage, missing object,
+  tenant scoping). The DR drill verifies the new table's RLS and append-only grants.
+
 ### Remaining
 
 None in the current Phase 10 scope.

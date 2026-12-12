@@ -51,3 +51,30 @@ class TelemetryArchive(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class TelemetryArchiveTrace(Base):
+    """Pointer from a trace id to the archive that holds it.
+
+    The manifest is the index of objects; this table is the index of traces, so
+    retrieving one archived trace does not scan every object. Rows are written
+    with the manifest and are append-only.
+    """
+
+    __tablename__ = "archive_trace_entries"
+    __table_args__ = (
+        Index("ix_archive_trace_entries_tenant_trace", "tenant_id", "trace_id"),
+    )
+
+    archive_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("telemetry_archives.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    trace_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

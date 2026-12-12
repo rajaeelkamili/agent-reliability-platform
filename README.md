@@ -12,7 +12,8 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 > retries and a dead-letter stream, a configurable
 > retention job with per-tenant overrides and legal holds, an append-only audit trail,
 > immutable dataset versions pinned per evaluation run, a Redis-shared rate limiter,
-> a cold telemetry archive that writes expired traces to compressed objects before deletion,
+> a cold telemetry archive that writes expired traces to compressed objects before deletion
+> and retrieves them by trace id,
 > a restore drill that verifies RLS and append-only grants,
 > PostgreSQL row-level security with a non-owner runtime role, and a full React
 > console with server and client pagination. Synchronous execution remains the default. See
@@ -204,7 +205,8 @@ open local backend.
   hold through `GET/PATCH /api/v1/admin/retention` and the Settings console. The scheduled job and
   the admin run both apply the tenant's effective policy. With `ARCHIVE_ENABLED=true`, expired
   traces are written to a compressed object and indexed by an append-only manifest before they are
-  deleted; `POST /api/v1/admin/archive/{id}/verify` re-checks the stored checksum and counts.
+  deleted; `POST /api/v1/admin/archive/{id}/verify` re-checks the stored checksum and counts, and
+  `GET /api/v1/admin/archive/traces/{trace_id}` retrieves an archived trace with its spans.
 - The judge evaluator is uncalibrated by default and its runs fail until the evaluator version is
   calibrated against a labelled set (candidate answer, reference answer, and 0/1 label per item).
 - Tenant isolation is enforced in application filters and by PostgreSQL RLS on every tenant table.
@@ -214,4 +216,5 @@ open local backend.
   paginates server-backed tables and locally filtered lists through shared controls.
 - Archiving writes to the local filesystem by default. An S3/MinIO store implements the same
   `put_file`/`read` interface; the archive is not a queryable analytical store — ClickHouse remains
-  gated by the triggers in ADR 0001.
+  gated by the triggers in ADR 0001. Retrieval reads and scans one archive object, so a single huge
+  archive object takes longer to search than a columnar index would.

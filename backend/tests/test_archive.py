@@ -159,6 +159,63 @@ def test_verify_reports_a_missing_object(client, monkeypatch, tmp_path):
     assert "archive object missing" in body["problems"]
 
 
+def test_archived_trace_is_retrievable_by_id(client, monkeypatch, tmp_path):
+    _enable_archive(monkeypatch, tmp_path)
+    old_id = _create_trace(client, "retrievable-agent")
+    _add_span(client, old_id, "plan")
+    _add_span(client, old_id, "answer", {"prompt": "from cold storage"})
+    asyncio.run(_age_trace(old_id, days=400))
+    archive = client.post("/api/v1/admin/retention/run", json={}).json()["archive"]
+
+    response = client.get(f"/api/v1/admin/archive/traces/{old_id}")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["archive"]["id"] == archive["id"]
+    assert body["trace"]["agent_name"] == "retrievable-agent"
+    assert body["trace"]["id"] == old_id
+    assert [span["name"] for span in body["spans"]] == ["plan", "answer"]
+    assert body["spans"][1]["input"] == {"prompt": "from cold storage"}
+
+
+def test_unknown_archived_trace_returns_404(client, monkeypatch, tmp_path):
+    import uuid
+
+    _enable_archive(monkeypatch, tmp_path)
+    response = client.get(f"/api/v1/admin/archive/traces/{uuid.uuid4()}")
+    assert response.status_code == 404
+
+
+def test_archived_trace_read_requires_enabled_storage(client):
+    import uuid
+
+    response = client.get(f"/api/v1/admin/archive/traces/{uuid.uuid4()}")
+    assert response.status_code == 409
+    assert "disabled" in response.json()["detail"]
+
+
+def test_archived_trace_returns_503_when_the_object_is_missing(
+    client, monkeypatch, tmp_path
+):
+    _enable_archive(monkeypatch, tmp_path)
+    old_id = _create_trace(client, "gone-object-agent")
+    asyncio.run(_age_trace(old_id, days=400))
+    archive = client.post("/api/v1/admin/retention/run", json={}).json()["archive"]
+    (Path(settings.archive_dir) / archive["path"]).unlink()
+
+    response = client.get(f"/api/v1/admin/archive/traces/{old_id}")
+    assert response.status_code == 503
+
+
+def test_archived_trace_is_tenant_scoped(client, tenant_b, monkeypatch, tmp_path):
+    _enable_archive(monkeypatch, tmp_path)
+    old_id = _create_trace(client, "scoped-retrieval-agent")
+    asyncio.run(_age_trace(old_id, days=400))
+    client.post("/api/v1/admin/retention/run", json={})
+
+    response = client.get(f"/api/v1/admin/archive/traces/{old_id}", headers=tenant_b)
+    assert response.status_code == 404
+
+
 def test_archives_are_tenant_scoped(client, tenant_b, monkeypatch, tmp_path):
     _enable_archive(monkeypatch, tmp_path)
     old_id = _create_trace(client, "scoped-agent")

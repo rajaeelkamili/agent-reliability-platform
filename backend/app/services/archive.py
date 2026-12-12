@@ -25,13 +25,13 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.db.session import set_tenant_context
-from app.models.archive import TelemetryArchive
+from app.models.archive import TelemetryArchive, TelemetryArchiveTrace
 from app.models.trace import AgentTrace, Span
 
 TRACE_FIELDS = (
@@ -110,6 +110,10 @@ class ArchiveStore(Protocol):
     def put_file(self, object_name: str, source: Path) -> StoredObject: ...
 
     def read(self, object_name: str) -> bytes: ...
+
+
+class ArchiveUnavailable(RuntimeError):
+    """The manifest exists but its object cannot be read or parsed."""
 
 
 class LocalArchiveStore:
@@ -254,6 +258,7 @@ async def archive_tenant(
     span_count = 0
     window_start: datetime | None = None
     window_end: datetime | None = None
+    entries: list[dict[str, Any]] = []
 
     tmp = tempfile.NamedTemporaryFile(
         delete=False, suffix=".ndjson.gz", prefix="aether-archive-"
@@ -286,6 +291,14 @@ async def archive_tenant(
                     if window_end is None or trace.started_at > window_end:
                         window_end = trace.started_at
                     trace_count += 1
+                    entries.append(
+                        {
+                            "archive_id": archive_id,
+                            "trace_id": trace.id,
+                            "tenant_id": tenant_id,
+                            "started_at": trace.started_at,
+                        }
+                    )
                     for span in trace.spans:
                         gz.write(_line("span", _record(span, SPAN_FIELDS)))
                         span_count += 1
@@ -312,6 +325,10 @@ async def archive_tenant(
     )
     db.add(row)
     await db.flush()
+    for start in range(0, len(entries), BATCH_SIZE):
+        await db.execute(
+            insert(TelemetryArchiveTrace), entries[start : start + BATCH_SIZE]
+        )
 
     return ArchiveResult(
         id=archive_id,
@@ -342,6 +359,53 @@ async def get_archive(
             )
         )
     ).scalar_one_or_none()
+
+
+async def find_archived_trace(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    trace_id: uuid.UUID,
+    store: ArchiveStore,
+) -> tuple[TelemetryArchive, dict[str, Any], list[dict[str, Any]]] | None:
+    """Resolve a trace id to its archive and extract the trace plus its spans.
+
+    The index row identifies one object; the object is read and scanned. A
+    missing index row or a record absent from the object returns None. Storage
+    errors propagate so the caller can report degraded cold storage.
+    """
+    archive_id = await db.scalar(
+        select(TelemetryArchiveTrace.archive_id).where(
+            TelemetryArchiveTrace.tenant_id == tenant_id,
+            TelemetryArchiveTrace.trace_id == trace_id,
+        )
+    )
+    if archive_id is None:
+        return None
+    row = await get_archive(db, tenant_id, archive_id)
+    if row is None:
+        return None
+
+    target = str(trace_id)
+    try:
+        records = _read_lines(store.read(row.path))
+    except (OSError, ValueError, EOFError, zlib.error) as exc:
+        raise ArchiveUnavailable("archive object unavailable") from exc
+    trace = next(
+        (
+            item["record"]
+            for item in records
+            if item["type"] == "trace" and item["record"]["id"] == target
+        ),
+        None,
+    )
+    if trace is None:
+        return None
+    spans = [
+        item["record"]
+        for item in records
+        if item["type"] == "span" and item["record"]["trace_id"] == target
+    ]
+    return row, trace, spans
 
 
 async def list_archives(

@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.schemas.traces import SpanRead, TraceRead
+
 
 class RetentionRunRequest(BaseModel):
     dry_run: bool = False
@@ -85,3 +87,9 @@ class ArchiveVerifyResponse(BaseModel):
     trace_count_actual: int
     span_count_expected: int
     span_count_actual: int
+
+
+class ArchivedTraceResponse(BaseModel):
+    archive: ArchiveRead
+    trace: TraceRead
+    spans: list[SpanRead]

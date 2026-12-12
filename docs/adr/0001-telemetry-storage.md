@@ -58,8 +58,11 @@ Retention now has a cold tier instead of a hard delete:
 - `telemetry_archives` is the append-only index (path, size, SHA-256, counts, window).
   The runtime role cannot update or delete a manifest, so the record that data was
   captured is itself tamper-evident.
+- `archive_trace_entries` indexes each archived trace id to its object, so a single trace
+  can be retrieved from cold storage without scanning the archive.
 - Verification re-reads the object and compares checksum, size and counts; it is exposed
-  as `POST /api/v1/admin/archive/{id}/verify`.
+  as `POST /api/v1/admin/archive/{id}/verify`. Retrieval is
+  `GET /api/v1/admin/archive/traces/{trace_id}`.
 - The store interface (`put_file`/`read`) is the seam for S3/MinIO. NDJSON keeps the
   archive portable and re-ingestable into a columnar engine.
 

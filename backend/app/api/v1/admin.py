@@ -10,6 +10,7 @@ from app.config import settings
 from app.core.auth import Principal, require_admin, require_read
 from app.db.session import get_db
 from app.schemas.admin import (
+    ArchivedTraceResponse,
     ArchiveList,
     ArchiveRead,
     ArchiveVerifyResponse,
@@ -18,6 +19,7 @@ from app.schemas.admin import (
     RetentionRunRequest,
     RetentionRunResponse,
 )
+from app.schemas.traces import SpanRead, TraceRead
 from app.services import archive as archive_svc
 from app.services.audit import actor_from, record
 from app.services.retention import (
@@ -135,6 +137,37 @@ async def list_archives(
         total=total,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get("/archive/traces/{trace_id}", response_model=ArchivedTraceResponse)
+async def get_archived_trace(
+    trace_id: UUID,
+    principal: Principal = Depends(require_read),
+    db: AsyncSession = Depends(get_db),
+):
+    """Retrieve one trace, with its spans, from cold storage.
+
+    Resolves the trace through the append-only index and reads only the archive
+    object that holds it. Archived payloads are returned from cold storage; they
+    are not rehydrated into the hot tables.
+    """
+    store = archive_svc.archive_store()
+    if store is None:
+        raise HTTPException(409, "archive storage is disabled")
+    try:
+        found = await archive_svc.find_archived_trace(
+            db, principal.tenant_id, trace_id, store
+        )
+    except archive_svc.ArchiveUnavailable:
+        raise HTTPException(503, "archive object unavailable") from None
+    if found is None:
+        raise HTTPException(404, "archived trace not found")
+    row, trace, spans = found
+    return ArchivedTraceResponse(
+        archive=ArchiveRead.model_validate(row),
+        trace=TraceRead.model_validate(trace),
+        spans=[SpanRead.model_validate(span) for span in spans],
     )
 
 

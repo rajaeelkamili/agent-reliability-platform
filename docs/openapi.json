@@ -502,6 +502,30 @@
         "title": "ArchiveVerifyResponse",
         "type": "object"
       },
+      "ArchivedTraceResponse": {
+        "properties": {
+          "archive": {
+            "$ref": "#/components/schemas/ArchiveRead"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/SpanRead"
+            },
+            "title": "Spans",
+            "type": "array"
+          },
+          "trace": {
+            "$ref": "#/components/schemas/TraceRead"
+          }
+        },
+        "required": [
+          "archive",
+          "trace",
+          "spans"
+        ],
+        "title": "ArchivedTraceResponse",
+        "type": "object"
+      },
       "AuditEventRead": {
         "properties": {
           "action": {
@@ -5145,6 +5169,50 @@
           }
         },
         "summary": "List Archives",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/archive/traces/{trace_id}": {
+      "get": {
+        "description": "Retrieve one trace, with its spans, from cold storage.\n\nResolves the trace through the append-only index and reads only the archive\nobject that holds it. Archived payloads are returned from cold storage; they\nare not rehydrated into the hot tables.",
+        "operationId": "get_archived_trace_api_v1_admin_archive_traces__trace_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchivedTraceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Archived Trace",
         "tags": [
           "admin"
         ]
