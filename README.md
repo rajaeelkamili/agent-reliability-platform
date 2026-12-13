@@ -1,5 +1,9 @@
 # AI Agent Reliability & Cost Optimization Platform
 
+[![CI](https://github.com/rajaeelkamili/agent-reliability-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/rajaeelkamili/agent-reliability-platform/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+> **Status: work in progress.** The API, models and CI are in place. Some quality scores and routing rules are still rule-based placeholders rather than measured results.
+
 A production-oriented platform to monitor, evaluate, and optimize the reliability, performance, and cost of AI agents and LLM applications.
 
 ## Stack
@@ -18,7 +22,7 @@ cd backend
 cp .env.example .env
 # start postgres (docker)
 docker run -d --name arp-pg -e POSTGRES_USER=arp -e POSTGRES_PASSWORD=arp -e POSTGRES_DB=arp -p 5432:5432 postgres:16
-pip install -r requirements.txt  # or pip install -e .
+pip install -e .
 uvicorn app.main:app --reload
 ```
 API docs: http://localhost:8000/docs
