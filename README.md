@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/rajaeelkamili/agent-reliability-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/rajaeelkamili/agent-reliability-platform/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
+> **Status: work in progress.** The API, models and CI are in place. Some quality scores and routing rules are still rule-based placeholders rather than measured results.
+
 A production-oriented platform to monitor, evaluate, and optimize the reliability, performance, and cost of AI agents and LLM applications.
 
 ## Stack
