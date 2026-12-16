@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e ./backend
+      - run: pip install -e "./backend[dev]"
       - env:
           DATABASE_URL: postgresql+asyncpg://arp:arp@localhost:5432/arp
         run: cd backend && pytest
