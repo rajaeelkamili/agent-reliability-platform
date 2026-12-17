@@ -6,6 +6,14 @@
 
 A production-oriented platform to monitor, evaluate, and optimize the reliability, performance, and cost of AI agents and LLM applications.
 
+## Screenshots
+
+![Dashboard with traces, success rate, latency, cost and failures](docs/screenshots/dashboard.webp)
+
+![Failure detection page](docs/screenshots/failures.webp)
+
+*Synthetic demo data from [`scripts/seed_demo.py`](scripts/seed_demo.py), not measurements of real agents or models.*
+
 ## Stack
 - Backend: Python, FastAPI, SQLAlchemy (async), PostgreSQL, Redis
 - AI: LangGraph, OpenAI-compatible APIs
@@ -34,6 +42,13 @@ npm install
 npm run dev
 ```
 App: http://localhost:5173
+
+### Demo data (optional)
+With the backend running, from the repository root:
+```bash
+python scripts/seed_demo.py
+```
+This adds 60 synthetic traces to the database it points to.
 
 ### Full stack via Docker
 ```bash

@@ -22,9 +22,9 @@ async def summary(db: AsyncSession) -> AnalyticsSummary:
     res = await db.execute(select(Failure.type, func.count()).group_by(Failure.type))
     failure_counts = {t: c for t, c in res.all()}
 
-    # model usage: count spans by model, cost
-    res = await db.execute(select(Span.model, func.count(), func.coalesce(func.sum(Span.cost_usd), 0.0)).group_by(Span.model))
-    model_usage = [{"model": m or "unknown", "calls": c, "cost_usd": float(cost)} for m, c, cost in res.all()]
+    # model usage: count spans by model, cost (tool spans have no model)
+    res = await db.execute(select(Span.model, func.count(), func.coalesce(func.sum(Span.cost_usd), 0.0)).where(Span.model.is_not(None)).group_by(Span.model))
+    model_usage = [{"model": m, "calls": c, "cost_usd": float(cost)} for m, c, cost in res.all()]
 
     # latency histogram buckets
     buckets = [0, 100, 250, 500, 1000, 2500, 5000, 10000, 100000]
