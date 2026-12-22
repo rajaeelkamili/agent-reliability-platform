@@ -81,6 +81,15 @@ class Settings(BaseSettings):
     archive_s3_prefix: str = ""
     archive_s3_endpoint_url: str = ""
     archive_s3_region: str = "us-east-1"
+    # Delete cold objects older than this many days (0 keeps them forever).
+    # Each removal appends a tombstone; manifests are never rewritten.
+    archive_retention_days: int = 0
+
+    # Scheduled maintenance process (`python -m app.jobs.scheduler`).
+    scheduler_run_on_start: bool = False
+    retention_interval_seconds: int = 86400
+    archive_verify_interval_seconds: int = 86400
+    archive_expire_interval_seconds: int = 86400
 
     # Worker. Synchronous execution keeps the v1 contract; enable to queue runs.
     async_execution: bool = False

@@ -132,8 +132,13 @@ async def list_archives(
     rows, total = await archive_svc.list_archives(
         db, principal.tenant_id, limit, offset
     )
+    items: list[ArchiveRead] = []
+    for row, expired_at in rows:
+        item = ArchiveRead.model_validate(row)
+        item.expired_at = expired_at
+        items.append(item)
     return ArchiveList(
-        items=[ArchiveRead.model_validate(row) for row in rows],
+        items=items,
         total=total,
         limit=limit,
         offset=offset,
@@ -159,6 +164,8 @@ async def get_archived_trace(
         found = await archive_svc.find_archived_trace(
             db, principal.tenant_id, trace_id, store
         )
+    except archive_svc.ArchiveExpired:
+        raise HTTPException(410, "archive object expired") from None
     except archive_svc.ArchiveUnavailable:
         raise HTTPException(503, "archive object unavailable") from None
     if found is None:
@@ -180,7 +187,11 @@ async def get_archive(
     row = await archive_svc.get_archive(db, principal.tenant_id, archive_id)
     if row is None:
         raise HTTPException(404, "archive not found")
-    return ArchiveRead.model_validate(row)
+    item = ArchiveRead.model_validate(row)
+    item.expired_at = await archive_svc.expiration_for(
+        db, principal.tenant_id, archive_id
+    )
+    return item
 
 
 @router.post("/archive/{archive_id}/verify", response_model=ArchiveVerifyResponse)
@@ -199,4 +210,6 @@ async def verify_archive(
         )
     except LookupError:
         raise HTTPException(404, "archive not found") from None
+    except archive_svc.ArchiveExpired:
+        raise HTTPException(410, "archive object expired") from None
     return ArchiveVerifyResponse(**result)

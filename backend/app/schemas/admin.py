@@ -63,6 +63,7 @@ class ArchiveRead(BaseModel):
     size_bytes: int
     sha256: str
     created_at: datetime
+    expired_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 

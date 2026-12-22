@@ -21,7 +21,7 @@ import tempfile
 import uuid
 import zlib
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
@@ -31,8 +31,10 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.db.session import set_tenant_context
-from app.models.archive import TelemetryArchive, TelemetryArchiveTrace
+from app.models.archive import ArchiveExpiration, TelemetryArchive, TelemetryArchiveTrace
+from app.models.tenancy import TenantRetentionPolicy
 from app.models.trace import AgentTrace, Span
+from app.services.audit import Actor, record
 
 TRACE_FIELDS = (
     "id",
@@ -111,9 +113,15 @@ class ArchiveStore(Protocol):
 
     def read(self, object_name: str) -> bytes: ...
 
+    def delete(self, object_name: str) -> None: ...
+
 
 class ArchiveUnavailable(RuntimeError):
     """The manifest exists but its object cannot be read or parsed."""
+
+
+class ArchiveExpired(RuntimeError):
+    """The object was intentionally removed by the archive-expiry policy."""
 
 
 def _object_parts(object_name: str) -> tuple[str, ...]:
@@ -154,6 +162,9 @@ class LocalArchiveStore:
 
     def read(self, object_name: str) -> bytes:
         return self._target(object_name).read_bytes()
+
+    def delete(self, object_name: str) -> None:
+        self._target(object_name).unlink(missing_ok=True)
 
 
 class S3ArchiveStore:
@@ -219,6 +230,18 @@ class S3ArchiveStore:
                 raise FileNotFoundError(key) from exc
             raise OSError(f"S3 read failed: {code or 'unknown'}") from exc
         return response["Body"].read()
+
+    def delete(self, object_name: str) -> None:
+        from botocore.exceptions import ClientError
+
+        key = self._key(object_name)
+        try:
+            self.client.delete_object(Bucket=self.bucket, Key=key)
+        except ClientError as exc:
+            code = str(exc.response.get("Error", {}).get("Code", ""))
+            if code in {"NoSuchKey", "404", "NotFound"}:
+                return
+            raise OSError(f"S3 delete failed: {code or 'unknown'}") from exc
 
 
 def archive_store() -> ArchiveStore | None:
@@ -453,6 +476,17 @@ async def get_archive(
     ).scalar_one_or_none()
 
 
+async def expiration_for(
+    db: AsyncSession, tenant_id: uuid.UUID, archive_id: uuid.UUID
+) -> datetime | None:
+    return await db.scalar(
+        select(ArchiveExpiration.expired_at).where(
+            ArchiveExpiration.tenant_id == tenant_id,
+            ArchiveExpiration.archive_id == archive_id,
+        )
+    )
+
+
 async def find_archived_trace(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -476,6 +510,8 @@ async def find_archived_trace(
     row = await get_archive(db, tenant_id, archive_id)
     if row is None:
         return None
+    if await expiration_for(db, tenant_id, archive_id) is not None:
+        raise ArchiveExpired("archive object expired")
 
     target = str(trace_id)
     try:
@@ -502,7 +538,7 @@ async def find_archived_trace(
 
 async def list_archives(
     db: AsyncSession, tenant_id: uuid.UUID, limit: int, offset: int
-) -> tuple[list[TelemetryArchive], int]:
+) -> tuple[list[tuple[TelemetryArchive, datetime | None]], int]:
     total = int(
         await db.scalar(
             select(func.count())
@@ -512,18 +548,18 @@ async def list_archives(
         or 0
     )
     rows = (
-        (
-            await db.execute(
-                select(TelemetryArchive)
-                .where(TelemetryArchive.tenant_id == tenant_id)
-                .order_by(TelemetryArchive.created_at.desc(), TelemetryArchive.id)
-                .limit(limit)
-                .offset(offset)
+        await db.execute(
+            select(TelemetryArchive, ArchiveExpiration.expired_at)
+            .outerjoin(
+                ArchiveExpiration,
+                ArchiveExpiration.archive_id == TelemetryArchive.id,
             )
+            .where(TelemetryArchive.tenant_id == tenant_id)
+            .order_by(TelemetryArchive.created_at.desc(), TelemetryArchive.id)
+            .limit(limit)
+            .offset(offset)
         )
-        .scalars()
-        .all()
-    )
+    ).all()
     return list(rows), total
 
 
@@ -588,6 +624,8 @@ async def verify_archive(
     row = await get_archive(db, tenant_id, archive_id)
     if row is None:
         raise LookupError("archive not found")
+    if await expiration_for(db, tenant_id, archive_id) is not None:
+        raise ArchiveExpired("archive object expired")
     return _verify_row(row, store)
 
 
@@ -597,13 +635,19 @@ async def verify_all_archives(
     *,
     tenant_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
-    """Check every archive object, continuing past individual failures.
+    """Check every live archive object, continuing past individual failures.
 
-    Intended for a scheduled bit-rot scan. A missing or damaged object is
-    reported in `failures` instead of aborting the scan, so one bad archive
-    does not hide the rest.
+    Intended for a scheduled bit-rot scan. Expired objects are skipped: their
+    manifest is retained on purpose, but the object is gone by policy. A missing
+    or damaged object is reported in `failures` instead of aborting the scan.
     """
-    stmt = select(TelemetryArchive)
+    stmt = (
+        select(TelemetryArchive)
+        .outerjoin(
+            ArchiveExpiration, ArchiveExpiration.archive_id == TelemetryArchive.id
+        )
+        .where(ArchiveExpiration.id.is_(None))
+    )
     if tenant_id is not None:
         stmt = stmt.where(TelemetryArchive.tenant_id == tenant_id)
     rows = (
@@ -639,4 +683,105 @@ async def verify_all_archives(
         "failed": len(failures),
         "ok": not failures,
         "failures": failures,
+    }
+
+
+async def expire_archives(
+    db: AsyncSession,
+    store: ArchiveStore,
+    *,
+    older_than_days: int,
+    actor: Actor,
+    tenant_id: uuid.UUID | None = None,
+    dry_run: bool = False,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Delete archive objects past the cold-retention window.
+
+    Each removal appends one tombstone row, so the manifest stays an immutable
+    record of what was archived while the tombstone records the intentional
+    removal, its actor and reason. The object is deleted before the tombstone is
+    written: an interrupted run is retried safely because deleting a missing
+    object is a no-op. A failed delete leaves the manifest live for the next run.
+    """
+    if older_than_days <= 0:
+        return {"enabled": False, "reason": "ARCHIVE_RETENTION_DAYS must be > 0"}
+
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=older_than_days)
+    if tenant_id is not None:
+        tenant_ids = [tenant_id]
+    else:
+        from app.models.tenancy import Tenant
+
+        tenant_ids = list((await db.execute(select(Tenant.id))).scalars().all())
+
+    results: dict[str, dict[str, Any]] = {}
+    for current in tenant_ids:
+        await set_tenant_context(db, current)
+        rows = (
+            (
+                await db.execute(
+                    select(TelemetryArchive)
+                    .outerjoin(
+                        ArchiveExpiration,
+                        ArchiveExpiration.archive_id == TelemetryArchive.id,
+                    )
+                    .where(
+                        TelemetryArchive.tenant_id == current,
+                        TelemetryArchive.created_at < cutoff,
+                        ArchiveExpiration.id.is_(None),
+                    )
+                    .order_by(TelemetryArchive.created_at, TelemetryArchive.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        expired = 0
+        failures: list[dict[str, str]] = []
+        for row in rows:
+            if not dry_run:
+                try:
+                    store.delete(row.path)
+                except OSError as exc:
+                    failures.append(
+                        {"id": str(row.id), "error": type(exc).__name__}
+                    )
+                    continue
+                db.add(
+                    ArchiveExpiration(
+                        archive_id=row.id,
+                        tenant_id=current,
+                        actor=actor.label,
+                        reason=f"archive_retention_days={older_than_days}",
+                    )
+                )
+            expired += 1
+
+        if dry_run:
+            await db.rollback()
+        else:
+            await record(
+                db,
+                tenant_id=current,
+                actor=actor,
+                action="archive.expire",
+                resource_type="telemetry_archive",
+                metadata={
+                    "dry_run": False,
+                    "expired": expired,
+                    "failed": len(failures),
+                    "older_than_days": older_than_days,
+                },
+            )
+            await db.commit()
+        results[str(current)] = {"expired": expired, "failed": failures}
+
+    return {
+        "enabled": True,
+        "dry_run": dry_run,
+        "older_than_days": older_than_days,
+        "tenants": results,
     }

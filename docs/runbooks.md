@@ -46,6 +46,9 @@
 - Preview: `python -m app.jobs.retention --dry-run` or `POST /api/v1/admin/retention/run`
   with `{ "dry_run": true }`.
 - Apply: set `RETENTION_ENABLED=true` and run the job on a schedule (daily recommended).
+  Compose includes a `scheduler` service that runs retention and the archive scan on
+  `RETENTION_INTERVAL_SECONDS` / `ARCHIVE_VERIFY_INTERVAL_SECONDS` (default daily; `0`
+  disables a job). Outside Compose, point cron or a systemd timer at the same modules.
 - Global defaults come from `RETENTION_*` (`RETENTION_TRACE_DAYS`, `RETENTION_EVAL_RUN_DAYS`, ...);
   a value `<= 0` keeps that table forever. A tenant can override any window through
   `PATCH /api/v1/admin/retention`; `null` inherits the global value and `0` keeps forever.
@@ -95,6 +98,17 @@
 - ClickHouse is still gated by the measured triggers in ADR 0001. The archive is the
   supported cold tier until then, and it can be re-ingested into a columnar store
   without changing the retention contract.
+
+## Columnar-store decision
+
+- Run `python scripts/clickhouse_trigger_report.py` (from `backend`) to measure the current
+  load: telemetry bytes, spans over 14 days, observed window, ingest rate and a p95 sample of
+  the trace-list query. It evaluates the ADR thresholds and prints JSON; it does not deploy
+  or contact ClickHouse.
+- The ingest trigger counts only when the database holds at least two consecutive weeks of
+  evidence. A short burst is reported but does not justify migration.
+- Any hit still needs a published load test (`docs/load-testing.md`) before adoption. The
+  archive is the backfill source and `telemetry_archives` stays the index of record.
 
 ## Monitoring stack
 

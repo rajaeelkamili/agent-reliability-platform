@@ -131,6 +131,9 @@ See `backend/.env.example`. Important settings:
 | `ARCHIVE_S3_BUCKET` / `ARCHIVE_S3_PREFIX` | Bucket and optional key prefix for the S3 backend |
 | `ARCHIVE_S3_ENDPOINT_URL` | Custom endpoint for MinIO/R2 (empty for AWS S3) |
 | `ARCHIVE_S3_REGION` | Region for the S3 client; credentials use the AWS chain |
+| `RETENTION_INTERVAL_SECONDS` | Cadence of the scheduled retention job (`0` disables) |
+| `ARCHIVE_VERIFY_INTERVAL_SECONDS` | Cadence of the cold-archive integrity scan (`0` disables) |
+| `SCHEDULER_RUN_ON_START` | Run due jobs immediately when the scheduler starts |
 
 ## Tests
 

@@ -401,6 +401,27 @@ shared `Pagination` component shows the visible range, current page, and disable
 - Compose and `.env.example` expose the backend, bucket, prefix, endpoint and region; the
   local `archives` volume remains the default.
 
+### 10.19 Scheduled maintenance process (complete)
+
+- `python -m app.jobs.scheduler` runs retention and the cold-archive integrity scan on
+  `RETENTION_INTERVAL_SECONDS` / `ARCHIVE_VERIFY_INTERVAL_SECONDS` (default 86400, `0` disables).
+- Jobs still honour their own gates (`RETENTION_ENABLED`, `ARCHIVE_ENABLED`); a failing run is
+  logged and does not stop the loop or the other job.
+- `SCHEDULER_RUN_ON_START` runs due jobs immediately, otherwise the first run waits one interval.
+- Compose gains a `scheduler` service with the archive volume and S3/retention env; the loop
+  remains usable under cron or systemd outside Compose.
+- Covered by `tests/test_scheduler.py` (disabled intervals, due-time math, failure logging).
+
+### 10.20 Measured columnar-store trigger report (complete)
+
+- `app/services/capacity.py` encodes ADR 0001's thresholds; the ingest trigger requires 14
+  observed days, so a short spike is reported without counting as sustained.
+- `scripts/clickhouse_trigger_report.py` measures telemetry bytes, spans over 14 days, the
+  observed window, ingest rate and a p95 sample of the trace-list query, then prints the
+  decision as JSON. It never contacts ClickHouse.
+- Covered by `tests/test_capacity.py` (below thresholds, short vs. sustained ingest, latency
+  and size triggers).
+
 ### Remaining
 
 None in the current Phase 10 scope.
