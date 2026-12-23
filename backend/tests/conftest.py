@@ -89,12 +89,9 @@ def client():
         yield test_client
 
 
-ADMIN_KEY = "test-admin-key"
-
-
 @pytest.fixture
 def admin_headers() -> dict[str, str]:
-    return {"X-API-Key": "test-admin-key"}
+    return {"X-API-Key": ADMIN_KEY}
 
 
 @pytest.fixture

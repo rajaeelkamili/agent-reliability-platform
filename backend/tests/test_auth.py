@@ -4,7 +4,7 @@ import asyncio
 
 from sqlalchemy import select
 
-ADMIN_KEY = "test-admin-key"
+from tests.conftest import ADMIN_KEY
 
 
 async def _tenant_b_admin_key() -> dict[str, str]:

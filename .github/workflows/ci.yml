@@ -90,17 +90,17 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - run: pip install -e "./backend[dev]"
       - name: Provision the runtime role
         run: |
-          PGPASSWORD=arp psql -h localhost -U arp -d arp \
+          docker exec "${{ job.services.postgres.id }}" psql -U arp -d arp \
             -c "CREATE ROLE aether_app LOGIN PASSWORD 'aether_app_dev'"
       - run: cd backend && alembic upgrade head
       - name: Restore drill
         run: >-
           cd backend && python scripts/dr_drill.py
           --source-url postgresql://arp:arp@localhost:5432/arp
+          --container "${{ job.services.postgres.id }}"
 
   e2e:
     runs-on: ubuntu-latest
