@@ -99,6 +99,8 @@ class NetworkStop(BaseModel):
     stopped: int
     latency_p95_ms: float | None
     last_stopped_trace_id: uuid.UUID | None
+    runs_by_bucket: list[int]
+    stopped_by_bucket: list[int]
 
 
 class NetworkLine(BaseModel):
@@ -109,9 +111,23 @@ class NetworkLine(BaseModel):
     unlocated: int
     hidden_stops: int
     stops: list[NetworkStop]
+    runs_by_bucket: list[int]
+    failed_by_bucket: list[int]
 
 
 class Network(BaseModel):
     start: datetime
     end: datetime
+    bucket_hours: int
     lines: list[NetworkLine]
+
+
+class RunRow(BaseModel):
+    id: uuid.UUID
+    agent_name: str
+    status: str
+    started_at: datetime
+    duration_ms: float | None
+    cost_usd: float
+    # Step where a failed run stopped, when it was recorded.
+    stopped_at: str | None

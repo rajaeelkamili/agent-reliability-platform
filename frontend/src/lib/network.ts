@@ -6,6 +6,8 @@ export type NetworkStop = {
   stopped: number;
   latency_p95_ms: number | null;
   last_stopped_trace_id: string | null;
+  runs_by_bucket: number[];
+  stopped_by_bucket: number[];
 };
 
 export type NetworkLine = {
@@ -15,9 +17,24 @@ export type NetworkLine = {
   unlocated: number;
   hidden_stops: number;
   stops: NetworkStop[];
+  runs_by_bucket: number[];
+  failed_by_bucket: number[];
 };
 
-export type Network = { lines: NetworkLine[] };
+export type Network = { start: string; end: string; bucket_hours: number; lines: NetworkLine[] };
+
+export type RunRow = {
+  id: string;
+  agent_name: string;
+  status: string;
+  started_at: string;
+  duration_ms: number | null;
+  cost_usd: number;
+  stopped_at: string | null;
+};
+
+/** What the console is looking at: everything, one agent, one step, or one agent at one step. */
+export type Scope = { agent: string | null; step: string | null };
 
 type Member = { line: number; stop: NetworkStop };
 
@@ -36,7 +53,7 @@ export type Station = {
 export type NetworkMapLayout = {
   width: number;
   height: number;
-  lines: { name: string; label: string; color: string; textColor: string; y: number; plateWidth: number; path: string; end: number }[];
+  lines: { name: string; label: string; color: string; textColor: string; y: number; plateWidth: number; path: string; routeTo: Record<string, string>; end: number }[];
   stations: Station[];
 };
 
@@ -145,7 +162,7 @@ export function layoutNetwork(network: NetworkLine[]): NetworkMapLayout {
     lines: lines.map((line, index) => {
       const own = rowY(index);
       // Start past the longest plate, so no line crosses another agent's name.
-      const points: [number, number][] = [[plateEnd, own]];
+      const points: [number, number, string?][] = [[plateEnd, own]];
       for (const key of routes[index]) {
         const station = byKey.get(key)!;
         const track = station.members.findIndex((member) => member.line === index);
@@ -155,16 +172,18 @@ export function layoutNetwork(network: NetworkLine[]): NetworkMapLayout {
         const last = points[points.length - 1];
         const y = station.y - station.span / 2 + track * TRACK;
         if (station.x - last[0] > COLUMN && y !== own) points.push([station.x - COLUMN, own]);
-        points.push([station.x, y]);
+        points.push([station.x, y, key]);
       }
       const from = points[points.length - 1];
       if (end - from[0] > COLUMN && from[1] !== own) points.push([from[0] + COLUMN, own]);
       points.push([end, own]);
 
       let path = `M${plates[index]} ${own}`;
+      // Part of the line up to each station, for a run that stops there.
+      const routeTo: Record<string, string> = {};
       for (let i = 1; i < points.length; i++) {
         const [x0, y0] = points[i - 1];
-        const [x1, y1] = points[i];
+        const [x1, y1, key] = points[i];
         if (y0 !== y1) {
           // Change track beside the shared station, leaving room there for its label.
           const run = Math.min(Math.abs(y1 - y0), x1 - x0 - 72);
@@ -172,11 +191,67 @@ export function layoutNetwork(network: NetworkLine[]): NetworkMapLayout {
           path += `H${start}L${start + run} ${y1}`;
         }
         path += `H${x1}`;
+        if (key) routeTo[key] = path;
       }
       const [color, textColor] = colors.get(line.agent_name)!;
-      return { name: line.agent_name, label: labels[index], color, textColor, y: own, plateWidth: plates[index], path, end };
+      return { name: line.agent_name, label: labels[index], color, textColor, y: own, plateWidth: plates[index], path, routeTo, end };
     }),
   };
+}
+
+const sum = (counts: number[]) => counts.reduce((total, count) => total + count, 0);
+
+/** The network as it was at the end of a time bucket, counted from the start of the period. */
+export function atTime(lines: NetworkLine[], index: number): NetworkLine[] {
+  const until = (counts: number[]) => sum(counts.slice(0, index + 1));
+  return lines.map((line) => {
+    const stops = line.stops.map((stop) => ({
+      ...stop,
+      runs: until(stop.runs_by_bucket),
+      stopped: until(stop.stopped_by_bucket),
+      latency_p95_ms: null,
+      last_stopped_trace_id: null,
+    }));
+    const failed = until(line.failed_by_bucket);
+    return { ...line, runs: until(line.runs_by_bucket), failed, unlocated: failed - sum(stops.map((stop) => stop.stopped)), stops };
+  });
+}
+
+/**
+ * Lines to draw: the ones with the most failures and the selected one, in the order already on
+ * screen, so that new runs never move the map under the reader.
+ */
+export function pickLines(lines: NetworkLine[], shown: string[], selected: string | null): NetworkLine[] {
+  const picked = lines.slice(0, MAX_LINES);
+  const wanted = lines.find((line) => line.agent_name === selected);
+  if (wanted && !picked.includes(wanted)) picked[picked.length - 1] = wanted;
+  const rank = (line: NetworkLine) => {
+    const index = shown.indexOf(line.agent_name);
+    return index < 0 ? shown.length : index;
+  };
+  return picked.sort((a, b) => rank(a) - rank(b));
+}
+
+export type Bucket = { runs: number; stopped: number };
+
+/** Runs per time bucket for the current selection. */
+export function scopeBuckets(network: Network, scope: Scope): Bucket[] {
+  const lines = network.lines.filter((line) => !scope.agent || line.agent_name === scope.agent);
+  const parts = lines.flatMap((line) =>
+    scope.step
+      ? line.stops.filter((stop) => stop.name === scope.step).map((stop) => [stop.runs_by_bucket, stop.stopped_by_bucket])
+      : [[line.runs_by_bucket, line.failed_by_bucket]],
+  );
+  const size = network.lines[0]?.runs_by_bucket.length ?? 0;
+  return Array.from({ length: size }, (_, index) => ({
+    runs: sum(parts.map(([runs]) => runs[index])),
+    stopped: sum(parts.map(([, stopped]) => stopped[index])),
+  }));
+}
+
+/** End of a time bucket. */
+export function bucketEnd(network: Network, index: number): Date {
+  return new Date(Date.parse(network.start) + (index + 1) * network.bucket_hours * 3_600_000);
 }
 
 export function worstStation(stations: Station[]): Station | undefined {

@@ -124,13 +124,15 @@ export default function App() {
   if (meLoading) return <div className="min-h-screen bg-ink-900" aria-busy="true" aria-label="Loading" />;
   if (meError instanceof ApiError && meError.status === 401) return <SignIn />;
 
+  // The network page is a workspace that fills the window. The others are pages that scroll.
+  const workspace = location.pathname === "/";
   const healthy = health?.status === "ok";
   const small = "inline-flex items-center gap-1.5 text-sm text-white hover:underline hover:underline-offset-4";
 
   return (
-    <div className="min-h-screen overflow-x-clip">
+    <div className={cn("min-h-screen overflow-x-clip", workspace && "xl:flex xl:h-screen xl:min-h-[700px] xl:flex-col")}>
       <header className="bg-ink-900 text-white">
-        <div className="mx-auto max-w-[1520px] px-4 sm:px-6 lg:px-10">
+        <div className={cn("mx-auto px-4 sm:px-6 lg:px-10", !workspace && "max-w-[1520px]")}>
           <div className="flex h-16 items-center gap-3">
             <BrandMark />
             <span className="text-xl font-extrabold tracking-tight">AETHER</span>
@@ -178,7 +180,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1520px] px-4 py-6 sm:px-6 lg:px-10">
+      <main className={workspace ? "xl:min-h-0 xl:flex-1" : "mx-auto max-w-[1520px] px-4 py-6 sm:px-6 lg:px-10"}>
         <Suspense fallback={<PageSkeleton />}>
           <Routes>
             {pages.map((page) => (

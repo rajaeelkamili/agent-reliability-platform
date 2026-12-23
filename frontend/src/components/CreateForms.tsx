@@ -20,6 +20,7 @@ function CreateDrawer({
   submitLabel,
   toPayload,
   onClose,
+  onCreated,
   children,
 }: {
   title: string;
@@ -28,6 +29,7 @@ function CreateDrawer({
   submitLabel: string;
   toPayload: (form: FormData) => Record<string, unknown>;
   onClose: () => void;
+  onCreated?: () => void;
   children: ReactNode;
 }) {
   const client = useQueryClient();
@@ -35,6 +37,7 @@ function CreateDrawer({
     mutationFn: (payload: Record<string, unknown>) => api(path, { method: "POST", body: JSON.stringify(payload) }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: [invalidate] });
+      onCreated?.();
       onClose();
     },
   });
@@ -70,7 +73,9 @@ const number = (form: FormData, key: string) => Number(text(form, key));
 /** Percent as typed (99.9) to the ratio the API expects, without floating-point noise. */
 const ratio = (form: FormData, key: string) => Number((number(form, key) / 100).toFixed(6));
 
-export function SloForm({ onClose }: { onClose: () => void }) {
+type FormProps = { onClose: () => void; onCreated?: () => void };
+
+export function SloForm({ onClose, onCreated, agent }: FormProps & { agent?: string }) {
   return (
     <CreateDrawer
       title="New objective"
@@ -78,6 +83,7 @@ export function SloForm({ onClose }: { onClose: () => void }) {
       invalidate="slo-status"
       submitLabel="Create objective"
       onClose={onClose}
+      onCreated={onCreated}
       toPayload={(form) => ({
         name: text(form, "name"),
         agent_name: optional(form, "agent"),
@@ -87,10 +93,17 @@ export function SloForm({ onClose }: { onClose: () => void }) {
       })}
     >
       <Field label="Name">
-        <input name="name" required maxLength={255} className="field" placeholder="Support agent success" />
+        <input
+          name="name"
+          required
+          maxLength={255}
+          className="field"
+          placeholder="Support agent success"
+          defaultValue={agent && `${agent} success`}
+        />
       </Field>
       <Field label="Agent" hint="Leave empty to cover every agent.">
-        <input name="agent" className="field" />
+        <input name="agent" className="field" defaultValue={agent} />
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Target success rate (%)">
@@ -155,13 +168,14 @@ export function BudgetForm({ onClose }: { onClose: () => void }) {
 
 type Named = { id: string; name: string };
 
-export function ExperimentForm({ onClose }: { onClose: () => void }) {
+export function ExperimentForm({ onClose, onCreated, agent, currentModel }: FormProps & { agent?: string; currentModel?: string }) {
   const { data: models = [] } = useQuery<Named[]>({ queryKey: ["models"], queryFn: () => apiList("/models") });
   const { data: datasets, isSuccess } = useQuery<Named[]>({
     queryKey: ["datasets"],
     queryFn: () => apiList("/evaluations/datasets"),
   });
-  const [baseline, setBaseline] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
+  const baseline = picked ?? models.find((model) => model.name === currentModel)?.id ?? "";
   const options = (items: Named[]) =>
     items.map((item) => (
       <option key={item.id} value={item.id}>
@@ -175,6 +189,7 @@ export function ExperimentForm({ onClose }: { onClose: () => void }) {
       invalidate="experiments"
       submitLabel="Create draft"
       onClose={onClose}
+      onCreated={onCreated}
       toPayload={(form) => ({
         name: text(form, "name"),
         baseline_model_id: text(form, "baseline"),
@@ -188,11 +203,11 @@ export function ExperimentForm({ onClose }: { onClose: () => void }) {
       })}
     >
       <Field label="Name">
-        <input name="name" required maxLength={255} className="field" />
+        <input name="name" required maxLength={255} className="field" defaultValue={agent && `Another model for ${agent}`} />
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Current model">
-          <select name="baseline" required className="field" value={baseline} onChange={(event) => setBaseline(event.target.value)}>
+          <select name="baseline" required className="field" value={baseline} onChange={(event) => setPicked(event.target.value)}>
             <option value="">Choose a model</option>
             {options(models)}
           </select>

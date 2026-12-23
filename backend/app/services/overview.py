@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import Integer, and_, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.entities import Failure
 from app.models.trace import AgentTrace, Span
@@ -27,16 +28,38 @@ _COMPLETED = AgentTrace.status == "completed"
 _DURATION_MS = func.extract("epoch", AgentTrace.ended_at - AgentTrace.started_at) * 1000
 
 
+def in_scope(agent: str | None = None, step: str | None = None) -> list[Any]:
+    """Conditions that keep the runs of one agent, or the runs that reached one step."""
+    conditions: list[Any] = []
+    if agent is not None:
+        conditions.append(AgentTrace.agent_name == agent)
+    if step is not None:
+        # An alias, because some callers already read spans in the same query.
+        reached = aliased(Span)
+        conditions.append(
+            select(reached.id)
+            .where(
+                reached.trace_id == AgentTrace.id,
+                reached.tenant_id == AgentTrace.tenant_id,
+                reached.name == step,
+            )
+            .correlate(AgentTrace)
+            .exists()
+        )
+    return conditions
+
+
 def _percentile(quantile: float) -> Any:
     # percentile_cont ignores NULLs, so running traces do not count.
     return func.percentile_cont(quantile).within_group(_DURATION_MS.asc())
 
 
-def _in_window(tenant_id: uuid.UUID, start: datetime, end: datetime) -> Any:
+def _in_window(tenant_id: uuid.UUID, start: datetime, end: datetime, scope: list[Any]) -> Any:
     return and_(
         AgentTrace.tenant_id == tenant_id,
         AgentTrace.started_at >= start,
         AgentTrace.started_at < end,
+        *scope,
     )
 
 
@@ -50,7 +73,7 @@ def _rate(completed: int, failed: int) -> float | None:
 
 
 async def _stats(
-    db: AsyncSession, tenant_id: uuid.UUID, start: datetime, end: datetime
+    db: AsyncSession, tenant_id: uuid.UUID, start: datetime, end: datetime, scope: list[Any]
 ) -> WindowStats:
     row = (
         await db.execute(
@@ -62,7 +85,7 @@ async def _stats(
                 _percentile(0.95),
                 func.coalesce(func.sum(AgentTrace.total_cost_usd), 0.0),
                 func.coalesce(func.sum(AgentTrace.total_tokens), 0),
-            ).where(_in_window(tenant_id, start, end))
+            ).where(_in_window(tenant_id, start, end, scope))
         )
     ).one()
     return WindowStats(
@@ -78,7 +101,12 @@ async def _stats(
 
 
 async def _series(
-    db: AsyncSession, tenant_id: uuid.UUID, start: datetime, end: datetime, bucket_hours: int
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    start: datetime,
+    end: datetime,
+    bucket_hours: int,
+    scope: list[Any],
 ) -> list[OverviewBucket]:
     seconds = bucket_hours * 3600
     index = cast(
@@ -92,7 +120,7 @@ async def _series(
             _percentile(0.95),
             func.coalesce(func.sum(AgentTrace.total_cost_usd), 0.0),
         )
-        .where(_in_window(tenant_id, start, end))
+        .where(_in_window(tenant_id, start, end, scope))
         .group_by(index)
     )
     found = {row[0]: row for row in rows.all()}
@@ -117,6 +145,7 @@ async def _agents(
     previous_start: datetime,
     start: datetime,
     end: datetime,
+    scope: list[Any],
 ) -> list[AgentHealth]:
     current = AgentTrace.started_at >= start
     rows = (
@@ -130,7 +159,7 @@ async def _agents(
                 func.count().filter(~current, _FAILED),
                 func.percentile_cont(0.95).within_group(_DURATION_MS.asc()).filter(current),
             )
-            .where(_in_window(tenant_id, previous_start, end))
+            .where(_in_window(tenant_id, previous_start, end, scope))
             .group_by(AgentTrace.agent_name)
         )
     ).all()
@@ -139,7 +168,7 @@ async def _agents(
         for name, trace_id, started_at in (
             await db.execute(
                 select(AgentTrace.agent_name, AgentTrace.id, AgentTrace.started_at)
-                .where(_in_window(tenant_id, start, end), _FAILED)
+                .where(_in_window(tenant_id, start, end, scope), _FAILED)
                 .distinct(AgentTrace.agent_name)
                 .order_by(AgentTrace.agent_name, AgentTrace.started_at.desc())
             )
@@ -167,17 +196,27 @@ async def _agents(
 
 
 async def overview(
-    db: AsyncSession, tenant_id: uuid.UUID, window: str, now: datetime | None = None
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    window: str,
+    now: datetime | None = None,
+    agent: str | None = None,
+    step: str | None = None,
+    until: datetime | None = None,
 ) -> Overview:
+    """`until` cuts the window short, so the console can show it as it was at that time."""
+    scope = in_scope(agent, step)
     window_hours, bucket_hours = WINDOWS[window]
     end = now or datetime.now(UTC)
     start = end - timedelta(hours=window_hours)
     previous_start = start - timedelta(hours=window_hours)
+    if until is not None:
+        end = max(start, min(end, until))
 
     failures = await db.execute(
         select(Failure.type, func.count())
         .join(AgentTrace, AgentTrace.id == Failure.trace_id)
-        .where(Failure.tenant_id == tenant_id, _in_window(tenant_id, start, end))
+        .where(Failure.tenant_id == tenant_id, _in_window(tenant_id, start, end, scope))
         .group_by(Failure.type)
         .order_by(func.count().desc(), Failure.type)
     )
@@ -188,7 +227,7 @@ async def overview(
         .where(
             Span.tenant_id == tenant_id,
             Span.model.is_not(None),
-            _in_window(tenant_id, start, end),
+            _in_window(tenant_id, start, end, scope),
         )
         .group_by(Span.model)
         .order_by(cost.desc(), Span.model)
@@ -198,10 +237,10 @@ async def overview(
         bucket_hours=bucket_hours,
         start=start,
         end=end,
-        current=await _stats(db, tenant_id, start, end),
-        previous=await _stats(db, tenant_id, previous_start, start),
-        series=await _series(db, tenant_id, start, end, bucket_hours),
-        agents=await _agents(db, tenant_id, previous_start, start, end),
+        current=await _stats(db, tenant_id, start, end, scope),
+        previous=await _stats(db, tenant_id, previous_start, start, scope),
+        series=await _series(db, tenant_id, start, end, bucket_hours, scope),
+        agents=await _agents(db, tenant_id, previous_start, start, end, scope),
         failure_counts={kind: count for kind, count in failures.all()},
         models=[
             OverviewModel(model=model or "", calls=calls, cost_usd=round(float(spend), 6))

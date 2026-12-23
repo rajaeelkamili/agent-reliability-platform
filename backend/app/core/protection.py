@@ -23,6 +23,10 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+# After a failure, leave Redis alone for a moment: retrying on every request would add
+# its whole connection timeout to each answer.
+SHARED_RETRY_SECONDS = 10.0
+
 logger = logging.getLogger("aether.protection")
 
 EXEMPT_PATHS = frozenset(
@@ -176,9 +180,7 @@ class RedisRateLimiter:
 
     async def check(self, identity: str) -> tuple[bool, float]:
         key = f"{self.prefix}:{identity}"
-        count, ttl = await self.client.eval(
-            _RATE_LIMIT_SCRIPT, 1, key, self.window_seconds
-        )
+        count, ttl = await self.client.eval(_RATE_LIMIT_SCRIPT, 1, key, self.window_seconds)
         allowed = int(count) <= self.requests
         retry_after = float(ttl) if ttl and int(ttl) > 0 else float(self.window_seconds)
         return allowed, retry_after
@@ -205,14 +207,16 @@ class RateLimitMiddleware:
         self._local = InMemoryRateLimiter(requests, window_seconds, max_tracked_callers)
         self._shared = shared_limiter
         self._next_shared_warning = 0.0
+        self._shared_retry_at = 0.0
 
     async def _consume(self, identity: str, now: float) -> tuple[bool, float]:
-        if self._shared is not None:
+        if self._shared is not None and now >= self._shared_retry_at:
             try:
                 return await self._shared.check(identity)
             except (RedisError, OSError, TimeoutError):
                 # Do not take the API down with Redis: enforce a local budget and
                 # warn at most once per window instead of on every request.
+                self._shared_retry_at = now + SHARED_RETRY_SECONDS
                 if now >= self._next_shared_warning:
                     logger.warning(
                         "shared rate limiter unavailable; falling back to local counter",

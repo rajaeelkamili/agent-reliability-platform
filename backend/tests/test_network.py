@@ -88,5 +88,63 @@ def test_missing_steps_are_reported(client):
     assert lines["long"]["hidden_stops"] == 2
 
 
+def test_buckets_add_up_to_the_totals(client):
+    failed = [("plan", "llm", "ok"), ("query", "tool", "error")]
+    _, lines = _network(
+        client,
+        [
+            _trace("a", failed, "failed", hours_ago=1.5),
+            _trace("a", failed, "failed", hours_ago=20.5),
+            _trace("a", [("plan", "llm", "ok")], "completed", hours_ago=20.5),
+        ],
+    )
+    line = lines["a"]
+    assert len(line["runs_by_bucket"]) == 24
+    assert (line["runs_by_bucket"][3], line["runs_by_bucket"][22]) == (2, 1)
+    assert sum(line["failed_by_bucket"]) == line["failed"] == 2
+    query = line["stops"][1]
+    assert query["stopped_by_bucket"] == line["failed_by_bucket"] == query["runs_by_bucket"]
+
+
+def test_runs_and_overview_follow_the_selection(client):
+    failed = [("plan", "llm", "ok"), ("query", "tool", "error")]
+    ids, _ = _network(
+        client,
+        [
+            _trace("a", failed, "failed", hours_ago=2),
+            _trace("a", [("plan", "llm", "ok"), ("query", "tool", "ok")], "completed"),
+            _trace("a", [("plan", "llm", "error")], "failed", hours_ago=3),
+            _trace("b", [("query", "tool", "ok")], "completed", hours_ago=4),
+        ],
+    )
+
+    def runs(**params) -> list[dict]:
+        response = client.get("/api/v1/analytics/runs", params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert [run["id"] for run in runs()] == [ids[1], ids[0], ids[2], ids[3]]
+    assert [run["id"] for run in runs(step="query")] == [ids[1], ids[0], ids[3]]
+    assert [run["id"] for run in runs(agent="a", failed_only=True)] == [ids[0], ids[2]]
+    stopped = runs(step="query", failed_only=True)
+    assert [(run["id"], run["stopped_at"]) for run in stopped] == [(ids[0], "query")]
+    # A failed run that reached "plan" but stopped later did not stop there.
+    assert [run["id"] for run in runs(step="plan", failed_only=True)] == [ids[2]]
+    until = (datetime.now(UTC) - timedelta(hours=2.5)).isoformat()
+    assert [run["id"] for run in runs(until=until)] == [ids[2], ids[3]]
+    assert len(runs(limit=1)) == 1
+
+    def finished(**params) -> tuple[int, int]:
+        body = client.get("/api/v1/analytics/overview", params=params).json()
+        return body["current"]["completed"], body["current"]["failed"]
+
+    assert finished() == (2, 2)
+    assert finished(agent="b") == (1, 0)
+    assert finished(step="query") == (2, 1)
+    assert finished(agent="a", step="query") == (1, 1)
+    assert finished(until=until) == (1, 1)
+    assert finished(until="2020-01-01T00:00:00Z") == (0, 0)
+
+
 def test_network_rejects_an_unknown_window(client):
     assert client.get("/api/v1/analytics/network", params={"window": "1h"}).status_code == 422

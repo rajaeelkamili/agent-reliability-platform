@@ -6,7 +6,7 @@ AETHER records what an AI agent did, scores its answers, and compares models on 
 cost. It is a portfolio project about one question: **how do you know that an agent's score can be
 trusted?**
 
-![Network map of three agents sharing a database step where 11 runs stopped](docs/screenshots/dashboard.webp)
+![Workspace with one agent selected on the network map: 8 of its runs stopped at the database step, and one of them is open beside the map](docs/screenshots/dashboard.webp)
 
 *Synthetic demo data from [`scripts/seed_demo.py`](scripts/seed_demo.py), not measurements of real agents or models.*
 
@@ -14,7 +14,7 @@ trusted?**
 
 | Step | What you get |
 |---|---|
-| **Trace** | Agent runs sent by the Python SDK, REST or OpenTelemetry, drawn as a network: agents are lines, steps are stations, and a red station marks where runs stop |
+| **Trace** | Agent runs sent by the Python SDK, REST or OpenTelemetry, drawn as a network: agents are lines, steps are stations, and a red station marks where runs stop. Select a line or station to filter everything, replay the period, and open a run beside the map |
 | **Evaluate** | Versioned evaluators on frozen datasets, with per-item results and confidence intervals |
 | **Compare** | Models on one score-against-cost chart, with 95% intervals and a verdict that says when there is no clear winner |
 | **Decide** | Model routing that lists every candidate, why it was rejected, and whether its quality was measured |

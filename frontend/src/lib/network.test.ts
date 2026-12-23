@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_LINES, headline, layoutNetwork, stepLabel, type NetworkLine } from "./network";
+import { MAX_LINES, atTime, bucketEnd, headline, layoutNetwork, pickLines, scopeBuckets, stepLabel, type NetworkLine } from "./network";
 
 const line = (agent_name: string, stops: (string | [string, number])[], runs = 20): NetworkLine => {
   const parsed = stops.map((stop) => (typeof stop === "string" ? ([stop, 0] as const) : stop));
@@ -10,7 +10,17 @@ const line = (agent_name: string, stops: (string | [string, number])[], runs = 2
     failed,
     unlocated: 0,
     hidden_stops: 0,
-    stops: parsed.map(([name, stopped]) => ({ name, runs, stopped, latency_p95_ms: 10, last_stopped_trace_id: null })),
+    runs_by_bucket: [runs],
+    failed_by_bucket: [failed],
+    stops: parsed.map(([name, stopped]) => ({
+      name,
+      runs,
+      stopped,
+      latency_p95_ms: 10,
+      last_stopped_trace_id: null,
+      runs_by_bucket: [runs],
+      stopped_by_bucket: [stopped],
+    })),
   };
 };
 const station = (layout: ReturnType<typeof layoutNetwork>, name: string) => layout.stations.filter((item) => item.name === name);
@@ -76,6 +86,54 @@ describe("layoutNetwork", () => {
   it("accepts agents without any recorded step", () => {
     expect(layoutNetwork([line("a", [])]).stations).toEqual([]);
     expect(layoutNetwork([]).lines).toEqual([]);
+  });
+});
+
+describe("time and selection", () => {
+  const base = line("a", ["plan", ["db", 3]], 10);
+  const a: NetworkLine = {
+    ...base,
+    runs_by_bucket: [4, 6],
+    failed_by_bucket: [0, 3],
+    stops: [
+      { ...base.stops[0], runs_by_bucket: [4, 6], stopped_by_bucket: [0, 0] },
+      { ...base.stops[1], runs_by_bucket: [4, 6], stopped_by_bucket: [0, 3] },
+    ],
+  };
+  const b: NetworkLine = { ...line("b", ["db"], 1), runs_by_bucket: [1, 0], failed_by_bucket: [0, 0] };
+  b.stops[0].runs_by_bucket = [1, 0];
+  b.stops[0].stopped_by_bucket = [0, 0];
+  const network = { start: "2026-01-01T00:00:00Z", end: "2026-01-01T02:00:00Z", bucket_hours: 1, lines: [a, b] };
+
+  it("shows a station before and after it broke", () => {
+    expect(atTime([a], 0)[0]).toMatchObject({ runs: 4, failed: 0, unlocated: 0 });
+    expect(atTime([a], 0)[0].stops[1].stopped).toBe(0);
+    expect(atTime([a], 1)[0].stops[1]).toMatchObject({ runs: 10, stopped: 3 });
+    expect(bucketEnd(network, 0).toISOString()).toBe("2026-01-01T01:00:00.000Z");
+  });
+
+  it("counts only the runs of the selection", () => {
+    const pick = (agent: string | null, step: string | null) => scopeBuckets(network, { agent, step });
+    expect(pick(null, null)).toEqual([{ runs: 5, stopped: 0 }, { runs: 6, stopped: 3 }]);
+    expect(pick("b", null)).toEqual([{ runs: 1, stopped: 0 }, { runs: 0, stopped: 0 }]);
+    expect(pick(null, "db")).toEqual([{ runs: 5, stopped: 0 }, { runs: 6, stopped: 3 }]);
+    expect(pick("b", "plan")).toEqual([{ runs: 0, stopped: 0 }, { runs: 0, stopped: 0 }]);
+  });
+
+  it("keeps lines in place when their ranking changes, and always draws the selected agent", () => {
+    const names = (lines: NetworkLine[]) => lines.map((item) => item.agent_name);
+    expect(names(pickLines([b, a], ["a", "b"], null))).toEqual(["a", "b"]);
+    const many = Array.from({ length: MAX_LINES + 1 }, (_, index) => line(`n${index}`, ["s"]));
+    expect(names(pickLines(many, [], null))).not.toContain(`n${MAX_LINES}`);
+    expect(names(pickLines(many, [], `n${MAX_LINES}`))).toContain(`n${MAX_LINES}`);
+    expect(pickLines(many, [], `n${MAX_LINES}`)).toHaveLength(MAX_LINES);
+  });
+
+  it("ends the route of a stopped run at its station", () => {
+    const [drawn] = layoutNetwork([a]).lines;
+    const x = layoutNetwork([a]).stations.find((item) => item.name === "db")?.x;
+    expect(drawn.routeTo.db.endsWith(`H${x}`)).toBe(true);
+    expect(drawn.path.startsWith(drawn.routeTo.db)).toBe(true);
   });
 });
 

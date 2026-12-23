@@ -341,8 +341,9 @@ v1 contract is unchanged.
 | Method | Path | Scope | Description |
 |---|---|---|---|
 | GET | `/analytics/summary` | read | Success/error rate, latency, cost, tokens, failure counts, model usage |
-| GET | `/analytics/network` | read | Steps of each agent in the same windows, in order, with the failed runs that stopped at each step |
-| GET | `/analytics/overview` | read | Window health against the previous window (`window`: `24h`, `7d` or `30d`): totals, time series, agents, failures, model spend |
+| GET | `/analytics/network` | read | Steps of each agent in the same windows, in order, with the failed runs that stopped at each step, in total and per time bucket |
+| GET | `/analytics/runs` | read | Latest runs in the window, with the step where failed ones stopped. Filters: `agent`, `step`, `failed_only`, `until`, `limit` |
+| GET | `/analytics/overview` | read | Window health against the previous window (`window`: `24h`, `7d` or `30d`): totals, time series, agents, failures, model spend. Filters: `agent`, `step`, `until` |
 | GET | `/analytics/rca` | read | Ranked trace or tenant hypotheses with evidence (`trace_id`, `window_hours`) |
 
 Overview latency is the end-to-end duration of finished traces, while `/analytics/summary` averages
