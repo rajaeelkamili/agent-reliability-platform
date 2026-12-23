@@ -360,6 +360,18 @@
             "title": "Cutoff At",
             "type": "string"
           },
+          "expired_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expired At"
+          },
           "format": {
             "title": "Format",
             "type": "string"

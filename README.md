@@ -1,5 +1,7 @@
 # AETHER
 
+[![CI](https://github.com/rajaeelkamili/agent-reliability-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/rajaeelkamili/agent-reliability-platform/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 AETHER is an observability, evaluation, reliability and cost-optimization control plane for AI
 agents and LLM applications. It is built to explain *why* an execution failed, whether a change
 improved quality, what a run cost, and why a model was selected — with evidence, not decoration.
@@ -60,6 +62,14 @@ improved quality, what a run cost, and why a model was selected — with evidenc
   driven by the REST API; empty and loading states are explicit.
 - OpenAPI snapshot (`docs/openapi.json`) and response-shape contract tests.
 
+## Screenshots
+
+![Dashboard with traces, success rate, latency, cost and failures](docs/screenshots/dashboard.webp)
+
+![Failure detection page](docs/screenshots/failures.webp)
+
+*Synthetic demo data from [`scripts/seed_demo.py`](scripts/seed_demo.py), not measurements of real agents or models.*
+
 ## Stack
 
 - Backend: Python 3.12, FastAPI, SQLAlchemy async, PostgreSQL, Alembic.
@@ -102,6 +112,16 @@ cd frontend
 npm install
 npm run dev
 ```
+
+### Demo data (optional)
+
+With the backend running, from the repository root:
+
+```bash
+python scripts/seed_demo.py
+```
+
+This adds 60 synthetic traces to the database it points to.
 
 ## Configuration
 

@@ -98,7 +98,8 @@ jobs:
             -c "CREATE ROLE aether_app LOGIN PASSWORD 'aether_app_dev'"
       - run: cd backend && alembic upgrade head
       - name: Restore drill
-        run: cd backend && python scripts/dr_drill.py \
+        run: >-
+          cd backend && python scripts/dr_drill.py
           --source-url postgresql://arp:arp@localhost:5432/arp
 
   e2e:

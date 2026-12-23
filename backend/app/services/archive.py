@@ -32,7 +32,6 @@ from sqlalchemy.orm import selectinload
 from app.config import settings
 from app.db.session import set_tenant_context
 from app.models.archive import ArchiveExpiration, TelemetryArchive, TelemetryArchiveTrace
-from app.models.tenancy import TenantRetentionPolicy
 from app.models.trace import AgentTrace, Span
 from app.services.audit import Actor, record
 

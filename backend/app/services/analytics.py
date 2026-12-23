@@ -64,11 +64,11 @@ async def summary(db: AsyncSession, tenant_id: uuid.UUID) -> AnalyticsSummary:
 
     usage_rows = await db.execute(
         select(Span.model, func.count(), func.coalesce(func.sum(Span.cost_usd), 0.0))
-        .where(Span.tenant_id == tenant_id)
+        .where(Span.tenant_id == tenant_id, Span.model.is_not(None))
         .group_by(Span.model)
     )
     model_usage = [
-        {"model": model or "unknown", "calls": calls, "cost_usd": float(cost)}
+        {"model": model, "calls": calls, "cost_usd": float(cost)}
         for model, calls, cost in usage_rows.all()
     ]
 

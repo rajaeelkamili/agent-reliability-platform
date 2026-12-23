@@ -63,3 +63,17 @@ def test_problem_details_shape(client):
     assert response.status_code == 404
     assert response.headers["content-type"].startswith("application/problem+json")
     assert response.json()["request_id"]
+
+
+def test_model_usage_ignores_spans_without_a_model(client):
+    trace = client.post("/api/v1/traces", json={"agent_name": "agent", "status": "running"}).json()
+    for span in (
+        {"name": "llm", "kind": "llm", "model": "gpt-4o-mini"},
+        {"name": "search", "kind": "tool"},
+    ):
+        response = client.post("/api/v1/traces/spans", json={"trace_id": trace["id"], **span})
+        assert response.status_code < 300, response.text
+
+    usage = client.get("/api/v1/analytics/summary").json()["model_usage"]
+
+    assert [(row["model"], row["calls"]) for row in usage] == [("gpt-4o-mini", 1)]
