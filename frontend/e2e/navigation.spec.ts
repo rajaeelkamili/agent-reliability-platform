@@ -6,6 +6,7 @@ const routes: Array<[string, string]> = [
   ["/", "Reliability overview"],
   ["/traces", "Traces"],
   ["/failures", "Failure detection"],
+  ["/compare", "Compare models"],
   ["/evaluations", "Evaluations"],
   ["/benchmarks", "Benchmarks"],
   ["/experiments", "Experiments"],

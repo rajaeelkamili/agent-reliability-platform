@@ -7,6 +7,7 @@ import {
   FlaskConical,
   GitBranch,
   ListChecks,
+  Plus,
   RefreshCw,
   RotateCcw,
   Send,
@@ -15,6 +16,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { ExperimentForm } from "../components/CreateForms";
 import { api, apiList } from "../lib/api";
 import { fmtDate, fmtPct, shortId } from "../lib/format";
 import { useClientPagination } from "../lib/pagination";
@@ -88,16 +90,16 @@ function Lifecycle({ status }: { status: string }) {
             <div className="flex flex-col items-center gap-1.5">
               <span
                 className={cn(
-                  "grid h-6 w-6 place-items-center rounded-full text-[10px] font-semibold ring-1 ring-inset",
+                  "grid h-6 w-6 place-items-center rounded-full text-xs font-semibold ring-1 ring-inset",
                   done && "bg-success-50 text-success-700 ring-success-100",
                   active && !terminalBad && "bg-accent-50 text-accent-700 ring-accent-200",
                   active && terminalBad && "bg-danger-50 text-danger-700 ring-danger-100",
-                  !done && !active && "bg-white text-ink-300 ring-line",
+                  !done && !active && "bg-white text-ink-400 ring-line",
                 )}
               >
                 {done ? <Check size={11} /> : i + 1}
               </span>
-              <span className={cn("whitespace-nowrap text-[9px] font-medium", active ? "text-ink-700" : "text-ink-300")}>
+              <span className={cn("whitespace-nowrap text-xs font-medium", active ? "text-ink-700" : "text-ink-400")}>
                 {humanize(step)}
               </span>
             </div>
@@ -114,6 +116,7 @@ function Lifecycle({ status }: { status: string }) {
 export default function Experiments() {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<Experiment | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const { data, isLoading, refetch, isFetching } = useQuery<Experiment[]>({
     queryKey: ["experiments"],
@@ -166,10 +169,15 @@ export default function Experiments() {
         title="Experiments"
         description="Canary and shadow rollouts with an explicit approval gate and a regression-checked promotion decision."
         actions={
-          <Button variant="secondary" onClick={() => refetch()}>
-            <RefreshCw size={14} className={isFetching ? "animate-spin" : undefined} />
-            Refresh
-          </Button>
+          <>
+            <Button variant="secondary" onClick={() => refetch()}>
+              <RefreshCw size={14} className={isFetching ? "animate-spin" : undefined} />
+              Refresh
+            </Button>
+            <Button variant="accent" onClick={() => setCreating(true)}>
+              <Plus size={14} /> New experiment
+            </Button>
+          </>
         }
       />
 
@@ -179,7 +187,7 @@ export default function Experiments() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard index={0} label="Experiments" value={experiments.length} icon={FlaskConical} hint="All time" />
         <StatCard index={1} label="Running" value={running} icon={Zap} tone="warning" hint="Live canary traffic" />
         <StatCard index={2} label="Completed" value={completed} icon={Check} tone="success" hint="Evaluation finished" />
@@ -190,7 +198,7 @@ export default function Experiments() {
         <EmptyState
           icon={GitBranch}
           title="No experiments yet"
-          description="Create an experiment through the API to compare a baseline and candidate model behind an approval gate."
+          description="Compare your current model with a candidate on a dataset, behind an approval gate."
         />
       ) : (
         <div className="grid gap-5 xl:grid-cols-2">
@@ -204,11 +212,11 @@ export default function Experiments() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <h3 className="truncate text-sm font-semibold text-ink-900">{experiment.name}</h3>
+                      <h2 className="truncate text-sm font-semibold text-ink-900">{experiment.name}</h2>
                       <Badge tone="neutral">{humanize(experiment.mode)}</Badge>
                       <Badge tone="accent">{experiment.traffic_percent}% traffic</Badge>
                     </div>
-                    <p className="mt-1 text-[11px] text-ink-400">
+                    <p className="mt-1 text-xs text-ink-400">
                       {experiment.metric} · {experiment.evaluator} · created {fmtDate(experiment.created_at)}
                     </p>
                   </div>
@@ -217,38 +225,38 @@ export default function Experiments() {
 
                 <div className="mt-4 flex items-center gap-2 rounded-xl bg-surface-subtle px-3 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-300">Baseline</p>
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">Baseline</p>
                     <p className="truncate text-xs font-medium text-ink-700">{modelName(experiment.baseline_model_id)}</p>
                   </div>
-                  <ArrowRight size={14} className="shrink-0 text-ink-300" />
+                  <ArrowRight size={14} className="shrink-0 text-ink-400" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-300">Candidate</p>
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">Candidate</p>
                     <p className="truncate text-xs font-medium text-ink-700">{modelName(experiment.candidate_model_id)}</p>
                   </div>
                 </div>
 
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   <div className="rounded-lg border border-line/70 px-3 py-2">
-                    <p className="text-[9px] uppercase tracking-wider text-ink-300">Baseline score</p>
+                    <p className="text-xs uppercase tracking-wider text-ink-400">Baseline score</p>
                     <p className="tabular mt-0.5 text-sm font-semibold text-ink-800">
                       {evidence?.baseline?.score_mean?.toFixed(3) ?? "—"}
                     </p>
                   </div>
                   <div className="rounded-lg border border-line/70 px-3 py-2">
-                    <p className="text-[9px] uppercase tracking-wider text-ink-300">Candidate score</p>
+                    <p className="text-xs uppercase tracking-wider text-ink-400">Candidate score</p>
                     <p className="tabular mt-0.5 text-sm font-semibold text-ink-800">
                       {evidence?.candidate?.score_mean?.toFixed(3) ?? "—"}
                     </p>
                   </div>
                   <div className="rounded-lg border border-line/70 px-3 py-2">
-                    <p className="text-[9px] uppercase tracking-wider text-ink-300">Delta</p>
+                    <p className="text-xs uppercase tracking-wider text-ink-400">Delta</p>
                     <p className={cn("tabular mt-0.5 text-sm font-semibold", deltaTone)}>
                       {delta === undefined ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(3)}`}
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] text-ink-400">
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-ink-400">
                   <Badge tone={evidence?.outcome === "promoted" ? "success" : evidence?.outcome === "rolled_back" ? "danger" : "neutral"}>
                     Gate: {evidence?.outcome ? humanize(evidence.outcome) : "Pending"}
                   </Badge>
@@ -347,17 +355,17 @@ export default function Experiments() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-line/70 bg-white px-3.5 py-3">
-                <p className="text-[10px] uppercase tracking-wider text-ink-300">Baseline</p>
+                <p className="text-xs uppercase tracking-wider text-ink-400">Baseline</p>
                 <p className="mt-0.5 truncate text-xs font-semibold text-ink-800">{modelName(selected.baseline_model_id)}</p>
-                <p className="tabular mt-1 text-[11px] text-ink-400">
+                <p className="tabular mt-1 text-xs text-ink-400">
                   score {selected.evidence?.baseline?.score_mean?.toFixed(3) ?? "—"} · cost{" "}
                   {selected.evidence?.baseline?.cost_usd !== undefined ? `$${selected.evidence.baseline.cost_usd.toFixed(6)}` : "—"}
                 </p>
               </div>
               <div className="rounded-xl border border-line/70 bg-white px-3.5 py-3">
-                <p className="text-[10px] uppercase tracking-wider text-ink-300">Candidate</p>
+                <p className="text-xs uppercase tracking-wider text-ink-400">Candidate</p>
                 <p className="mt-0.5 truncate text-xs font-semibold text-ink-800">{modelName(selected.candidate_model_id)}</p>
-                <p className="tabular mt-1 text-[11px] text-ink-400">
+                <p className="tabular mt-1 text-xs text-ink-400">
                   score {selected.evidence?.candidate?.score_mean?.toFixed(3) ?? "—"} · cost{" "}
                   {selected.evidence?.candidate?.cost_usd !== undefined ? `$${selected.evidence.candidate.cost_usd.toFixed(6)}` : "—"}
                 </p>
@@ -379,27 +387,27 @@ export default function Experiments() {
                       <span className="absolute -left-[26px] top-1 grid h-3 w-3 place-items-center rounded-full border-2 border-white bg-accent-400 ring-1 ring-accent-100" />
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-xs font-semibold text-ink-800">{humanize(event.action)}</p>
-                        <span className="text-[10px] text-ink-300">by {event.actor}</span>
-                        <span className="ml-auto text-[10px] text-ink-300">{fmtDate(event.created_at)}</span>
+                        <span className="text-xs text-ink-400">by {event.actor}</span>
+                        <span className="ml-auto text-xs text-ink-400">{fmtDate(event.created_at)}</span>
                       </div>
-                      {event.note && <p className="mt-0.5 text-[11px] text-ink-500">{event.note}</p>}
+                      {event.note && <p className="mt-0.5 text-xs text-ink-500">{event.note}</p>}
                       {Object.keys(event.payload ?? {}).length > 0 && (
-                        <pre className="mt-1.5 overflow-x-auto rounded-lg bg-surface-subtle px-2.5 py-1.5 text-[10px] text-ink-400">
+                        <pre className="mt-1.5 overflow-x-auto rounded-lg bg-surface-subtle px-2.5 py-1.5 text-xs text-ink-400">
                           {JSON.stringify(event.payload)}
                         </pre>
                       )}
                     </li>
                   ))}
                   {(events?.items ?? []).length === 0 && (
-                    <li className="text-[11px] text-ink-300">No events recorded yet.</li>
+                    <li className="text-xs text-ink-400">No events recorded yet.</li>
                   )}
                 </ol>
               </div>
             </Card>
 
-            <div className="flex items-center justify-between rounded-xl border border-line bg-white px-3.5 py-2.5 text-[11px] text-ink-400">
+            <div className="flex items-center justify-between rounded-xl border border-line bg-white px-3.5 py-2.5 text-xs text-ink-400">
               <span>Experiment ID</span>
-              <code className="font-mono text-[10px] text-ink-500">{selected.id}</code>
+              <code className="font-mono text-xs text-ink-500">{selected.id}</code>
             </div>
 
             {selected.status === "pending_approval" && (
@@ -425,6 +433,7 @@ export default function Experiments() {
           </div>
         )}
       </Drawer>
+      {creating && <ExperimentForm onClose={() => setCreating(false)} />}
     </div>
   );
 }

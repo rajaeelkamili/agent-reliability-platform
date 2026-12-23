@@ -1,6 +1,91 @@
 {
   "components": {
     "schemas": {
+      "AgentHealth": {
+        "properties": {
+          "agent_name": {
+            "title": "Agent Name",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "last_failed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failed At"
+          },
+          "last_failed_trace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failed Trace Id"
+          },
+          "latency_p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P95 Ms"
+          },
+          "previous_success_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Success Rate"
+          },
+          "success_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success Rate"
+          },
+          "traces": {
+            "title": "Traces",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent_name",
+          "traces",
+          "failed",
+          "success_rate",
+          "previous_success_rate",
+          "latency_p95_ms",
+          "last_failed_trace_id",
+          "last_failed_at"
+        ],
+        "title": "AgentHealth",
+        "type": "object"
+      },
       "AnalyticsSummary": {
         "properties": {
           "avg_latency_ms": {
@@ -2927,6 +3012,140 @@
         "title": "LLMModelRead",
         "type": "object"
       },
+      "Overview": {
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentHealth"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "bucket_hours": {
+            "title": "Bucket Hours",
+            "type": "integer"
+          },
+          "current": {
+            "$ref": "#/components/schemas/WindowStats"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "failure_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Failure Counts",
+            "type": "object"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/WindowStats"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewBucket"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "window_hours": {
+            "title": "Window Hours",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "window_hours",
+          "bucket_hours",
+          "start",
+          "end",
+          "current",
+          "previous",
+          "series",
+          "agents",
+          "failure_counts",
+          "models"
+        ],
+        "title": "Overview",
+        "type": "object"
+      },
+      "OverviewBucket": {
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "latency_p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P95 Ms"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "completed",
+          "failed",
+          "latency_p95_ms",
+          "cost_usd"
+        ],
+        "title": "OverviewBucket",
+        "type": "object"
+      },
+      "OverviewModel": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "calls",
+          "cost_usd"
+        ],
+        "title": "OverviewModel",
+        "type": "object"
+      },
       "Page_ApiKeyRead_": {
         "properties": {
           "items": {
@@ -5104,6 +5323,75 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "WindowStats": {
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "latency_p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P50 Ms"
+          },
+          "latency_p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P95 Ms"
+          },
+          "success_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success Rate"
+          },
+          "tokens": {
+            "title": "Tokens",
+            "type": "integer"
+          },
+          "traces": {
+            "title": "Traces",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "traces",
+          "completed",
+          "failed",
+          "success_rate",
+          "latency_p50_ms",
+          "latency_p95_ms",
+          "cost_usd",
+          "tokens"
+        ],
+        "title": "WindowStats",
+        "type": "object"
       }
     }
   },
@@ -5423,6 +5711,54 @@
         "summary": "Run Retention",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "operationId": "overview_api_v1_analytics_overview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "24h",
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "title": "Window",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Overview",
+        "tags": [
+          "analytics"
         ]
       }
     },

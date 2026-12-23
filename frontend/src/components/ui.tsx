@@ -49,7 +49,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 ring-inset",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset",
         badgeTones[tone],
         className,
       )}
@@ -65,13 +65,13 @@ export function statusTone(status: string | null | undefined): BadgeTone {
   if (["completed", "success", "ok", "meeting", "healthy", "promoted", "approved", "active", "passed"].includes(s)) {
     return "success";
   }
-  if (["failed", "error", "breach", "breached", "exceeded", "rolled_back", "rejected", "critical", "blocked"].includes(s)) {
+  if (["failed", "error", "breach", "breached", "breaching", "exceeded", "rolled_back", "rejected", "critical", "blocked"].includes(s)) {
     return "danger";
   }
   if (["running", "pending", "pending_approval", "warning", "at_risk", "inconclusive", "alert", "degraded"].includes(s)) {
     return "warning";
   }
-  if (["draft", "shadow", "inactive", "unknown"].includes(s)) return "neutral";
+  if (["draft", "shadow", "inactive", "unknown", "revoked", "expired", "no_data"].includes(s)) return "neutral";
   return "accent";
 }
 
@@ -161,7 +161,7 @@ export function PageHeader({
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-600">{eyebrow}</p>
+          <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-accent-600">{eyebrow}</p>
         )}
         <h1 className="text-[26px] font-semibold tracking-tight text-ink-900">{title}</h1>
         {description && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-400">{description}</p>}
@@ -232,10 +232,10 @@ export function StatCard({
     neutral: "bg-ink-100/70 text-ink-500",
   };
   return (
-    <div className="card animate-fade-up p-5" style={{ animationDelay: `${index * 45}ms` }}>
+    <div className="card animate-fade-up p-4 sm:p-5" style={{ animationDelay: `${index * 45}ms` }}>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-300">{label}</p>
-        <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl", tones[tone])}>
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">{label}</p>
+        <span className={cn("hidden h-9 w-9 shrink-0 place-items-center rounded-xl sm:grid", tones[tone])}>
           <Icon size={17} strokeWidth={1.8} />
         </span>
       </div>
@@ -247,7 +247,7 @@ export function StatCard({
 
 export function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-300">{children}</p>
+    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-400">{children}</p>
   );
 }
 
@@ -273,7 +273,7 @@ export function EmptyState({
       <span className="grid h-11 w-11 place-items-center rounded-2xl bg-ink-100/70 text-ink-400">
         <Icon size={20} strokeWidth={1.7} />
       </span>
-      <h3 className="mt-4 text-sm font-semibold text-ink-800">{title}</h3>
+      <h2 className="mt-4 text-sm font-semibold text-ink-800">{title}</h2>
       {description && <p className="mt-1 max-w-md text-xs leading-relaxed text-ink-400">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -292,7 +292,7 @@ export function PageSkeleton() {
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-4 w-96" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-32 rounded-2xl" />
         ))}
@@ -334,7 +334,7 @@ export function ProgressBar({
 
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className="overflow-x-auto">
+    <div tabIndex={0} className="focus-ring relative overflow-x-auto">
       <table className={cn("w-full min-w-[640px] border-collapse text-sm", className)}>{children}</table>
     </div>
   );
@@ -344,11 +344,11 @@ export function Th({ children, className }: { children?: ReactNode; className?: 
   return (
     <th
       className={cn(
-        "whitespace-nowrap border-b border-line bg-surface-subtle/60 px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-300",
+        "whitespace-nowrap border-b border-line bg-surface-subtle/60 px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.12em] text-ink-400",
         className,
       )}
     >
-      {children}
+      {children ?? <span className="sr-only">Details</span>}
     </th>
   );
 }
@@ -365,25 +365,28 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  label,
 }: {
   options: { value: T; label: string; count?: number }[];
+  label?: string;
   value: T;
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl bg-surface-muted p-1">
+    <div role="group" aria-label={label} className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-surface-muted p-1">
       {options.map((opt) => (
         <button
           key={opt.value}
           onClick={() => onChange(opt.value)}
+          aria-pressed={value === opt.value}
           className={cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors",
-            value === opt.value ? "bg-white text-ink-900 shadow-sm" : "text-ink-400 hover:text-ink-700",
+            "focus-ring inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors",
+            value === opt.value ? "bg-white text-ink-900 shadow-sm" : "text-ink-500 hover:text-ink-700",
           )}
         >
           {opt.label}
           {opt.count !== undefined && (
-            <span className={cn("tabular text-[10px]", value === opt.value ? "text-ink-400" : "text-ink-300")}>
+            <span className={cn("tabular text-xs", value === opt.value ? "text-ink-400" : "text-ink-500")}>
               {opt.count}
             </span>
           )}
@@ -406,17 +409,18 @@ export function SearchInput({
 }) {
   return (
     <div className={cn("relative", className)}>
-      <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
+      <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        aria-label={placeholder}
         className="field pl-9"
       />
       {value && (
         <button
           onClick={() => onChange("")}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-300 hover:text-ink-600"
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-400 hover:text-ink-600"
           aria-label="Clear search"
         >
           <X size={13} />
@@ -439,7 +443,7 @@ export function CopyButton({ value, className }: { value: string; className?: st
         }
       }}
       className={cn(
-        "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-300 transition-colors hover:bg-ink-100 hover:text-ink-600",
+        "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-400 transition-colors hover:bg-ink-100 hover:text-ink-600",
         className,
       )}
       title={copied ? "Copied" : "Copy ID"}
@@ -493,7 +497,12 @@ export function Drawer({
         onClick={onClose}
         className="absolute inset-0 bg-ink-950/40 backdrop-blur-[2px]"
       />
-      <div className="relative flex h-full w-full max-w-2xl animate-slide-in flex-col border-l border-line bg-surface-subtle shadow-lift">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === "string" ? title : "Details"}
+        className="relative flex h-full w-full max-w-2xl animate-slide-in flex-col border-l border-line bg-surface-subtle shadow-lift"
+      >
         <div className="flex items-start justify-between gap-4 border-b border-line bg-white px-6 py-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -521,19 +530,19 @@ export function Drawer({
 /* Chart tooltip                                                       */
 /* ------------------------------------------------------------------ */
 
-export function ChartTooltip({ active, payload, label }: any) {
+export function ChartTooltip({ active, payload, label, format }: any) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-xl border border-line bg-white px-3 py-2 shadow-lift">
       {label !== undefined && (
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-300">{label}</p>
+        <p className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">{label}</p>
       )}
       {payload.map((entry: any, index: number) => (
         <p key={index} className="flex items-center gap-2 text-xs text-ink-600">
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: entry.color || entry.fill || "#6c5cf7" }} />
           <span>{entry.name}</span>
           <span className="tabular ml-auto font-medium text-ink-900">
-            {typeof entry.value === "number" ? entry.value.toLocaleString() : entry.value}
+            {format ? format(entry.value) : typeof entry.value === "number" ? entry.value.toLocaleString() : entry.value}
           </span>
         </p>
       ))}

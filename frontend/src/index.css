@@ -12,6 +12,15 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
   ::selection {
     @apply bg-accent-200 text-ink-900;
   }
@@ -38,7 +47,7 @@
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-line bg-white shadow-card;
+    @apply min-w-0 rounded-2xl border border-line bg-white shadow-card;
   }
 
   .focus-ring {
@@ -46,7 +55,7 @@
   }
 
   .field {
-    @apply h-9 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink-800 placeholder:text-ink-300 focus:border-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-100;
+    @apply h-9 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink-800 placeholder:text-ink-400 focus:border-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-100;
   }
 }
 

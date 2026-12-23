@@ -6,7 +6,7 @@ AETHER records what an AI agent did, scores its answers, and compares models on 
 cost. It is a portfolio project about one question: **how do you know that an agent's score can be
 trusted?**
 
-![Dashboard with traces, success rate, latency, cost and failures](docs/screenshots/dashboard.webp)
+![Overview listing what needs attention, with success rate, duration, runs and spend](docs/screenshots/dashboard.webp)
 
 *Synthetic demo data from [`scripts/seed_demo.py`](scripts/seed_demo.py), not measurements of real agents or models.*
 
@@ -16,14 +16,16 @@ trusted?**
 |---|---|
 | **Trace** | Agent runs sent by the Python SDK, REST or OpenTelemetry, shown as a timeline with the critical path |
 | **Evaluate** | Versioned evaluators on frozen datasets, with per-item results and confidence intervals |
-| **Compare** | Repeated benchmarks across models: score, p50/p95/p99 latency and cost |
+| **Compare** | Models on one score-against-cost chart, with 95% intervals and a verdict that says when there is no clear winner |
 | **Decide** | Model routing that lists every candidate, why it was rejected, and whether its quality was measured |
 | **Control** | SLOs, budgets that can block routing, and canary or shadow experiments behind an approval |
 
 Operations are covered too: retention with legal holds, archiving, an audit trail, a restore drill and
 a published [load test](docs/load-testing.md).
 
-![Failure detection page](docs/screenshots/failures.webp)
+![Compare page refusing to rank models because the answers are simulated](docs/screenshots/compare.webp)
+
+*The Compare page on the demo benchmark. Its answers are simulated, so it refuses to rank the models.*
 
 ## What makes the scores trustworthy
 
@@ -74,7 +76,7 @@ development: change `POSTGRES_PASSWORD`, `BOOTSTRAP_API_KEY`, and `GRAFANA_ADMIN
 using it anywhere shared. Set `AUTH_REQUIRED=true` and the console will prompt for a key; set
 `VITE_AETHER_API_KEY` instead for an unattended deployment.
 
-With the stack running, `python scripts/seed_demo.py` adds 60 synthetic traces.
+With the stack running, `python scripts/seed_demo.py` adds 60 days of synthetic traces and a simulated benchmark.
 
 ## Free real evaluations with Groq
 

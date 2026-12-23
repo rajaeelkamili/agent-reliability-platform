@@ -38,7 +38,7 @@ export function Pagination({
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 border-t border-line px-5 py-3 text-[11px] text-ink-400 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-2 border-t border-line px-5 py-3 text-xs text-ink-400 sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >
@@ -55,7 +55,7 @@ export function Pagination({
         >
           <ChevronLeft size={15} />
         </button>
-        <span className="tabular px-2 text-[11px] font-medium text-ink-500">
+        <span className="tabular px-2 text-xs font-medium text-ink-500">
           {current + 1} / {pageCount}
         </span>
         <button

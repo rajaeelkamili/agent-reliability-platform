@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Gauge, RefreshCw, ShieldCheck, Target, Wallet } from "lucide-react";
+import { AlertTriangle, Gauge, Plus, RefreshCw, ShieldCheck, Target, Wallet } from "lucide-react";
+import { BudgetForm, SloForm } from "../components/CreateForms";
 import { apiList } from "../lib/api";
 import { fmtMoney, fmtMs, fmtPct } from "../lib/format";
 import {
@@ -47,6 +49,7 @@ type BudgetStatus = {
 };
 
 export default function Governance() {
+  const [form, setForm] = useState<"slo" | "budget" | null>(null);
   const { data: slos, isLoading, refetch, isFetching } = useQuery<SLOStatus[]>({
     queryKey: ["slo-status"],
     queryFn: () => apiList("/slos/status"),
@@ -72,14 +75,22 @@ export default function Governance() {
         title="Governance"
         description="Service objectives and spend budgets evaluated from the same trace evidence used for incident analysis."
         actions={
-          <Button variant="secondary" onClick={() => refetch()}>
-            <RefreshCw size={14} className={isFetching ? "animate-spin" : undefined} />
-            Refresh
-          </Button>
+          <>
+            <Button variant="secondary" onClick={() => refetch()}>
+              <RefreshCw size={14} className={isFetching ? "animate-spin" : undefined} />
+              Refresh
+            </Button>
+            <Button variant="secondary" onClick={() => setForm("budget")}>
+              <Plus size={14} /> New budget
+            </Button>
+            <Button variant="accent" onClick={() => setForm("slo")}>
+              <Plus size={14} /> New objective
+            </Button>
+          </>
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           index={0}
           label="SLOs meeting"
@@ -115,7 +126,7 @@ export default function Governance() {
           <EmptyState
             icon={ShieldCheck}
             title="No service objectives"
-            description="Create an SLO through the governance API to track success, latency and error budgets per agent."
+            description="Create an objective to track success and latency per agent."
           />
         ) : (
           <div className="grid gap-4 xl:grid-cols-2">
@@ -129,18 +140,18 @@ export default function Governance() {
                         <h3 className="truncate text-sm font-semibold text-ink-900">{slo.name}</h3>
                         <StatusBadge status={slo.status} />
                       </div>
-                      <p className="mt-0.5 text-[11px] text-ink-400">
+                      <p className="mt-0.5 text-xs text-ink-400">
                         {slo.agent_name ?? "All agents"} · {slo.window_days}-day window · target {fmtPct(slo.objective, 1)}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="tabular text-lg font-semibold text-ink-900">{fmtPct(slo.success_rate)}</p>
-                      <p className="text-[9px] uppercase tracking-wider text-ink-300">success</p>
+                      <p className="text-xs uppercase tracking-wider text-ink-400">success</p>
                     </div>
                   </div>
 
                   <div className="mt-4 space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] text-ink-400">
+                    <div className="flex items-center justify-between text-xs text-ink-400">
                       <span>Objective</span>
                       <span className="tabular">{fmtPct(slo.success_rate)} / {fmtPct(slo.objective)}</span>
                     </div>
@@ -152,23 +163,23 @@ export default function Governance() {
 
                   <div className="mt-3 grid grid-cols-3 gap-2">
                     <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                      <p className="text-[9px] uppercase tracking-wider text-ink-300">P95 latency</p>
+                      <p className="text-xs uppercase tracking-wider text-ink-400">P95 latency</p>
                       <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">{fmtMs(slo.latency_p95_ms)}</p>
                     </div>
                     <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                      <p className="text-[9px] uppercase tracking-wider text-ink-300">Error rate</p>
+                      <p className="text-xs uppercase tracking-wider text-ink-400">Error rate</p>
                       <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">{fmtPct(slo.error_rate)}</p>
                     </div>
                     <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                      <p className="text-[9px] uppercase tracking-wider text-ink-300">Burn rate</p>
+                      <p className="text-xs uppercase tracking-wider text-ink-400">Burn rate</p>
                       <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">{burn.toFixed(2)}</p>
                     </div>
                   </div>
 
                   {slo.breaches.length > 0 && (
                     <div className="mt-3 rounded-lg border border-danger-100 bg-danger-50 px-3 py-2">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-danger-700">Breaches</p>
-                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] text-danger-700">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-danger-700">Breaches</p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-danger-700">
                         {slo.breaches.map((breach) => (
                           <li key={breach}>{breach}</li>
                         ))}
@@ -212,25 +223,25 @@ export default function Governance() {
                         <StatusBadge status={budget.status} />
                         {budget.hard_stop && <Badge tone="dark">hard stop</Badge>}
                       </div>
-                      <p className="mt-0.5 text-[11px] capitalize text-ink-400">
+                      <p className="mt-0.5 text-xs capitalize text-ink-400">
                         {budget.agent_name ?? "All agents"} · {budget.period}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="tabular text-lg font-semibold text-ink-900">{fmtPct(budget.utilization, 1)}</p>
-                      <p className="text-[9px] uppercase tracking-wider text-ink-300">utilization</p>
+                      <p className="text-xs uppercase tracking-wider text-ink-400">utilization</p>
                     </div>
                   </div>
 
                   <div className="mt-4 space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] text-ink-400">
+                    <div className="flex items-center justify-between text-xs text-ink-400">
                       <span>
                         {fmtMoney(budget.spend_usd, 2)} spent of {fmtMoney(budget.limit_usd, 2)}
                       </span>
                       <span className="tabular">{fmtMoney(budget.remaining_usd, 2)} left</span>
                     </div>
                     <ProgressBar value={budget.utilization * 100} tone={tone} />
-                    <div className="flex items-center justify-between text-[10px] text-ink-300">
+                    <div className="flex items-center justify-between text-xs text-ink-400">
                       <span>Alert at {fmtPct(budget.alert_threshold, 0)}</span>
                       <span className="flex items-center gap-1">
                         <Gauge size={10} /> {fmtPct(budget.utilization, 1)} used
@@ -243,6 +254,9 @@ export default function Governance() {
           </div>
         )}
       </section>
+
+      {form === "slo" && <SloForm onClose={() => setForm(null)} />}
+      {form === "budget" && <BudgetForm onClose={() => setForm(null)} />}
     </div>
   );
 }

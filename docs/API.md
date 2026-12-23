@@ -341,7 +341,11 @@ v1 contract is unchanged.
 | Method | Path | Scope | Description |
 |---|---|---|---|
 | GET | `/analytics/summary` | read | Success/error rate, latency, cost, tokens, failure counts, model usage |
+| GET | `/analytics/overview` | read | Window health against the previous window (`window`: `24h`, `7d` or `30d`): totals, time series, agents, failures, model spend |
 | GET | `/analytics/rca` | read | Ranked trace or tenant hypotheses with evidence (`trace_id`, `window_hours`) |
+
+Overview latency is the end-to-end duration of finished traces, while `/analytics/summary` averages
+span latency. Rates are `null` when a window has no finished trace.
 
 The RCA response lists hypotheses with a category, confidence, score, evidence, and an explicit
 caveat that associations are not causal. Tenant scope ranks elevated agent failure rates and model

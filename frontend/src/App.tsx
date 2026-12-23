@@ -16,6 +16,7 @@ import {
   LogOut,
   Menu,
   Route as RouteIcon,
+  Scale,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -28,6 +29,7 @@ const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Traces = lazy(() => import("./pages/Traces"));
 const Models = lazy(() => import("./pages/Models"));
 const Benchmarks = lazy(() => import("./pages/Benchmarks"));
+const Compare = lazy(() => import("./pages/Compare"));
 const Evaluations = lazy(() => import("./pages/Evaluations"));
 const Routing = lazy(() => import("./pages/Routing"));
 const Costs = lazy(() => import("./pages/Costs"));
@@ -54,6 +56,7 @@ const sections: NavSection[] = [
   {
     label: "Quality",
     items: [
+      { to: "/compare", label: "Compare", icon: Scale },
       { to: "/evaluations", label: "Evaluations", icon: FlaskConical },
       { to: "/benchmarks", label: "Benchmarks", icon: BarChart3 },
       { to: "/experiments", label: "Experiments", icon: GitBranch },
@@ -91,6 +94,7 @@ const pageMeta: Record<string, { section: string; title: string }> = {
   "/": { section: "Overview", title: "Dashboard" },
   "/traces": { section: "Observability", title: "Traces" },
   "/failures": { section: "Observability", title: "Failures" },
+  "/compare": { section: "Quality", title: "Compare" },
   "/evaluations": { section: "Quality", title: "Evaluations" },
   "/benchmarks": { section: "Quality", title: "Benchmarks" },
   "/experiments": { section: "Quality", title: "Experiments" },
@@ -190,13 +194,13 @@ export default function App() {
           <BrandMark />
           <div className="min-w-0">
             <p className="text-[15px] font-bold tracking-[0.16em] text-white">AETHER</p>
-            <p className="truncate text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+            <p className="truncate text-xs font-medium uppercase tracking-[0.14em] text-white/60">
               Agent reliability
             </p>
           </div>
           <button
             onClick={() => setMobileOpen(false)}
-            className="ml-auto grid h-8 w-8 place-items-center rounded-lg text-white/50 hover:bg-white/10 hover:text-white lg:hidden"
+            className="ml-auto grid h-8 w-8 place-items-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white lg:hidden"
             aria-label="Close navigation"
           >
             <X size={16} />
@@ -205,14 +209,14 @@ export default function App() {
 
         <div className="relative px-3">
           <div className="flex items-center gap-3 rounded-xl bg-white/[0.04] px-3 py-2.5 ring-1 ring-inset ring-white/[0.07]">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[10px] font-bold uppercase text-white/90">
+            <div className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-xs font-bold uppercase text-white/90">
               {me?.auth_required ? "KEY" : "DEV"}
             </div>
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-white/90">
                 {me?.tenant_name ?? "Local workspace"}
               </p>
-              <p className="truncate text-[10px] text-white/35">
+              <p className="truncate text-xs text-white/60">
                 {me?.project_name ?? me?.tenant_slug ?? "Development environment"}
               </p>
             </div>
@@ -220,10 +224,10 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="dark-scrollbar relative mt-5 flex-1 overflow-y-auto px-3 pb-4">
+        <nav className="dark-scrollbar relative mt-4 flex-1 overflow-y-auto px-3 pb-4">
           {sections.map((section) => (
-            <div key={section.label} className="mb-5">
-              <p className="mb-1.5 px-3 text-[9px] font-semibold uppercase tracking-[0.2em] text-white/25">
+            <div key={section.label} className="mb-3">
+              <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white/60">
                 {section.label}
               </p>
               <div className="space-y-0.5">
@@ -234,10 +238,10 @@ export default function App() {
                     end={item.to === "/"}
                     className={({ isActive }) =>
                       cn(
-                        "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] transition-colors",
+                        "group relative flex items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] transition-colors",
                         isActive
                           ? "bg-white/[0.08] font-medium text-white"
-                          : "text-white/50 hover:bg-white/[0.04] hover:text-white/80",
+                          : "text-white/60 hover:bg-white/[0.04] hover:text-white/80",
                       )
                     }
                   >
@@ -252,7 +256,7 @@ export default function App() {
                         <item.icon
                           size={16}
                           strokeWidth={1.8}
-                          className={isActive ? "text-accent-300" : "text-white/35 group-hover:text-white/60"}
+                          className={isActive ? "text-accent-300" : "text-white/60 group-hover:text-white/60"}
                         />
                         <span className="truncate">{item.label}</span>
                       </>
@@ -273,17 +277,17 @@ export default function App() {
                   healthy ? "animate-pulse-soft bg-success-500" : "bg-danger-500",
                 )}
               />
-              <p className="text-[11px] font-medium text-white/70">
+              <p className="text-xs font-medium text-white/70">
                 {healthy ? "All systems operational" : "API unreachable"}
               </p>
             </div>
-            <div className="mt-2 flex items-center justify-between text-[10px] text-white/30">
+            <div className="mt-2 flex items-center justify-between text-xs text-white/60">
               <span>{health?.version ? `v${health.version}` : "checking…"}</span>
               <a
                 href="http://localhost:8000/docs"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-white/40 transition-colors hover:text-white/80"
+                className="inline-flex items-center gap-1 text-white/60 transition-colors hover:text-white/80"
               >
                 <BookOpen size={11} /> API
               </a>
@@ -295,7 +299,7 @@ export default function App() {
                 clearStoredApiKey();
                 window.location.reload();
               }}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-medium text-white/40 transition-colors hover:bg-white/[0.05] hover:text-white/80"
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-white/60 transition-colors hover:bg-white/[0.05] hover:text-white/80"
             >
               <LogOut size={12} /> Sign out
             </button>
@@ -315,7 +319,7 @@ export default function App() {
             </button>
 
             <div className="flex min-w-0 items-center gap-1.5 text-xs">
-              <span className="hidden text-ink-300 sm:inline">{meta.section}</span>
+              <span className="hidden text-ink-400 sm:inline">{meta.section}</span>
               <ChevronRight size={13} className="hidden text-ink-200 sm:inline" />
               <span className="truncate font-medium text-ink-600">{meta.title}</span>
             </div>
@@ -323,7 +327,7 @@ export default function App() {
             <div className="ml-auto flex items-center gap-2">
               <div
                 className={cn(
-                  "hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset sm:flex",
+                  "hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset sm:flex",
                   healthy
                     ? "bg-success-50 text-success-700 ring-success-100"
                     : "bg-danger-50 text-danger-700 ring-danger-100",
@@ -332,7 +336,7 @@ export default function App() {
                 <span className={cn("h-1.5 w-1.5 rounded-full", healthy ? "bg-success-500" : "bg-danger-500")} />
                 {healthy ? "Operational" : "Degraded"}
               </div>
-              <span className="hidden rounded-md bg-ink-100/80 px-2 py-1 text-[10px] font-semibold tracking-[0.1em] text-ink-400 md:inline">
+              <span className="hidden rounded-md bg-ink-100/80 px-2 py-1 text-xs font-semibold tracking-[0.1em] text-ink-400 md:inline">
                 {me?.auth_required ? "KEY" : "DEV"}
               </span>
               <a
@@ -345,7 +349,7 @@ export default function App() {
               >
                 <BookOpen size={16} />
               </a>
-              <div className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-ink-700 to-ink-900 text-[11px] font-semibold text-white ring-2 ring-white">
+              <div className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-ink-700 to-ink-900 text-xs font-semibold text-white ring-2 ring-white">
                 {initials}
               </div>
             </div>
@@ -359,6 +363,7 @@ export default function App() {
               <Route path="/traces" element={<Traces />} />
               <Route path="/models" element={<Models />} />
               <Route path="/benchmarks" element={<Benchmarks />} />
+              <Route path="/compare" element={<Compare />} />
               <Route path="/evaluations" element={<Evaluations />} />
               <Route path="/routing" element={<Routing />} />
               <Route path="/costs" element={<Costs />} />
