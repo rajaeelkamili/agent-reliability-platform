@@ -210,7 +210,7 @@ export default function Dashboard() {
                     <YAxis
                       type="category"
                       dataKey="model"
-                      width={132}
+                      width={176}
                       axisLine={false}
                       tickLine={false}
                       tick={{ fontSize: 11, fill: "#5d6b85" }}
