@@ -165,7 +165,6 @@ export default function Experiments() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Quality"
         title="Experiments"
         description="Canary and shadow rollouts with an explicit approval gate and a regression-checked promotion decision."
         actions={
@@ -188,10 +187,10 @@ export default function Experiments() {
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard index={0} label="Experiments" value={experiments.length} icon={FlaskConical} hint="All time" />
-        <StatCard index={1} label="Running" value={running} icon={Zap} tone="warning" hint="Live canary traffic" />
-        <StatCard index={2} label="Completed" value={completed} icon={Check} tone="success" hint="Evaluation finished" />
-        <StatCard index={3} label="Promoted" value={promoted} icon={ThumbsUp} hint="Passed the regression gate" />
+        <StatCard label="Experiments" value={experiments.length} icon={FlaskConical} hint="All time" />
+        <StatCard label="Running" value={running} icon={Zap} tone="warning" hint="Live canary traffic" />
+        <StatCard label="Completed" value={completed} icon={Check} tone="success" hint="Evaluation finished" />
+        <StatCard label="Promoted" value={promoted} icon={ThumbsUp} hint="Passed the regression gate" />
       </div>
 
       {experiments.length === 0 ? (
@@ -217,7 +216,7 @@ export default function Experiments() {
                       <Badge tone="accent">{experiment.traffic_percent}% traffic</Badge>
                     </div>
                     <p className="mt-1 text-xs text-ink-400">
-                      {experiment.metric} · {experiment.evaluator} · created {fmtDate(experiment.created_at)}
+                      {experiment.metric}, {experiment.evaluator}, created {fmtDate(experiment.created_at)}
                     </p>
                   </div>
                   <StatusBadge status={experiment.status} />
@@ -225,31 +224,31 @@ export default function Experiments() {
 
                 <div className="mt-4 flex items-center gap-2 rounded-xl bg-surface-subtle px-3 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">Baseline</p>
+                    <p className="text-xs font-semibold text-ink-400">Baseline</p>
                     <p className="truncate text-xs font-medium text-ink-700">{modelName(experiment.baseline_model_id)}</p>
                   </div>
                   <ArrowRight size={14} className="shrink-0 text-ink-400" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">Candidate</p>
+                    <p className="text-xs font-semibold text-ink-400">Candidate</p>
                     <p className="truncate text-xs font-medium text-ink-700">{modelName(experiment.candidate_model_id)}</p>
                   </div>
                 </div>
 
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   <div className="rounded-lg border border-line/70 px-3 py-2">
-                    <p className="text-xs uppercase tracking-wider text-ink-400">Baseline score</p>
+                    <p className="text-xs text-ink-400">Baseline score</p>
                     <p className="tabular mt-0.5 text-sm font-semibold text-ink-800">
                       {evidence?.baseline?.score_mean?.toFixed(3) ?? "—"}
                     </p>
                   </div>
                   <div className="rounded-lg border border-line/70 px-3 py-2">
-                    <p className="text-xs uppercase tracking-wider text-ink-400">Candidate score</p>
+                    <p className="text-xs text-ink-400">Candidate score</p>
                     <p className="tabular mt-0.5 text-sm font-semibold text-ink-800">
                       {evidence?.candidate?.score_mean?.toFixed(3) ?? "—"}
                     </p>
                   </div>
                   <div className="rounded-lg border border-line/70 px-3 py-2">
-                    <p className="text-xs uppercase tracking-wider text-ink-400">Delta</p>
+                    <p className="text-xs text-ink-400">Delta</p>
                     <p className={cn("tabular mt-0.5 text-sm font-semibold", deltaTone)}>
                       {delta === undefined ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(3)}`}
                     </p>
@@ -328,7 +327,7 @@ export default function Experiments() {
         open={!!selected}
         onClose={() => setSelected(null)}
         title={selected?.name ?? "Experiment"}
-        subtitle={selected ? `${humanize(selected.mode)} · ${selected.traffic_percent}% traffic · ${selected.metric}` : null}
+        subtitle={selected ? `${humanize(selected.mode)}, ${selected.traffic_percent}% traffic, ${selected.metric}` : null}
         badge={selected ? <StatusBadge status={selected.status} /> : null}
       >
         {selected && (
@@ -355,18 +354,18 @@ export default function Experiments() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-line/70 bg-white px-3.5 py-3">
-                <p className="text-xs uppercase tracking-wider text-ink-400">Baseline</p>
+                <p className="text-xs text-ink-400">Baseline</p>
                 <p className="mt-0.5 truncate text-xs font-semibold text-ink-800">{modelName(selected.baseline_model_id)}</p>
                 <p className="tabular mt-1 text-xs text-ink-400">
-                  score {selected.evidence?.baseline?.score_mean?.toFixed(3) ?? "—"} · cost{" "}
+                  score {selected.evidence?.baseline?.score_mean?.toFixed(3) ?? "—"}, cost{" "}
                   {selected.evidence?.baseline?.cost_usd !== undefined ? `$${selected.evidence.baseline.cost_usd.toFixed(6)}` : "—"}
                 </p>
               </div>
               <div className="rounded-xl border border-line/70 bg-white px-3.5 py-3">
-                <p className="text-xs uppercase tracking-wider text-ink-400">Candidate</p>
+                <p className="text-xs text-ink-400">Candidate</p>
                 <p className="mt-0.5 truncate text-xs font-semibold text-ink-800">{modelName(selected.candidate_model_id)}</p>
                 <p className="tabular mt-1 text-xs text-ink-400">
-                  score {selected.evidence?.candidate?.score_mean?.toFixed(3) ?? "—"} · cost{" "}
+                  score {selected.evidence?.candidate?.score_mean?.toFixed(3) ?? "—"}, cost{" "}
                   {selected.evidence?.candidate?.cost_usd !== undefined ? `$${selected.evidence.candidate.cost_usd.toFixed(6)}` : "—"}
                 </p>
               </div>

@@ -20,8 +20,25 @@ BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000").rstrip("/
 COUNT = int(sys.argv[2]) if len(sys.argv) > 2 else 400
 KEY = {"X-API-Key": os.environ["AETHER_API_KEY"]} if "AETHER_API_KEY" in os.environ else {}
 
-AGENTS = ["demo-support-agent", "demo-research-agent", "demo-report-agent"]
-TOOLS = ["search_docs", "query_database", "send_report"]
+# Steps of each agent, in order. All three depend on the same database.
+AGENTS = {
+    "demo-support-agent": [
+        ("classify_request", "llm"),
+        ("query_database", "tool"),
+        ("write_reply", "llm"),
+    ],
+    "demo-research-agent": [
+        ("search_docs", "retrieval"),
+        ("query_database", "tool"),
+        ("summarize", "llm"),
+    ],
+    "demo-report-agent": [
+        ("plan_report", "llm"),
+        ("query_database", "tool"),
+        ("draft_report", "llm"),
+        ("send_report", "tool"),
+    ],
+}
 QUESTIONS = [
     ("What is the capital of France?", "Paris"),
     ("What is the capital of Italy?", "Rome"),
@@ -55,9 +72,9 @@ def build_trace(rng, models, now):
     else:
         hours_ago = rng.uniform(48, 24 * 60)
     clock = now - timedelta(hours=hours_ago)
-    agent = rng.choice(AGENTS)
+    agent = rng.choice(list(AGENTS))
     # The support agent gets worse during the last day, to give the overview a story.
-    failure_rate = 0.24 if agent == AGENTS[0] and hours_ago < 24 else 0.05
+    failure_rate = 0.24 if agent == "demo-support-agent" and hours_ago < 24 else 0.05
     failed = rng.random() < failure_rate
     question, answer = rng.choice(QUESTIONS)
     started = clock
@@ -78,15 +95,26 @@ def build_trace(rng, models, now):
             }
         )
 
-    for step in range(rng.randint(1, 3)):
+    steps = AGENTS[agent]
+    # Most failures come from the shared database; a few come from another tool.
+    tools = [name for name, kind in steps if kind != "llm"]
+    stops_at = "query_database" if rng.random() < 0.8 else rng.choice(tools)
+    for name, kind in steps:
+        if kind != "llm":
+            if failed and name == stops_at:
+                error = {"status": "error", "error": "synthetic upstream error"}
+                add(name, kind, rng.lognormvariate(6, 0.6), **error)
+                break
+            add(name, kind, rng.lognormvariate(5, 0.6))
+            continue
         model = rng.choice(models)
         tokens_in, tokens_out = rng.randint(200, 3000), rng.randint(50, 900)
         cost = (
             tokens_in * model["cost_input_per_1k"] + tokens_out * model["cost_output_per_1k"]
         ) / 1000
         add(
-            f"llm_step_{step + 1}",
-            "llm",
+            name,
+            kind,
             rng.lognormvariate(6.8, 0.6),
             model=model["model_id"],
             tokens_input=tokens_in,
@@ -95,8 +123,6 @@ def build_trace(rng, models, now):
             input={"prompt": question},
             output={"text": answer},
         )
-    outcome = {"status": "error", "error": "synthetic upstream error"} if failed else {}
-    add(rng.choice(TOOLS), "tool", rng.lognormvariate(5, 0.6), **outcome)
     return {
         "agent_name": agent,
         "status": "failed" if failed else "completed",

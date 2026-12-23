@@ -99,12 +99,11 @@ export default function Compare() {
 
   const header = (
     <PageHeader
-      eyebrow="Quality"
       title="Compare models"
       description="Is one model really better, and is it worth its price? One benchmark run, with the uncertainty shown."
       actions={
         run && (
-          <label className="flex max-w-full items-center gap-2 text-sm text-ink-500">
+          <label className="flex max-w-full items-center gap-2 text-sm font-semibold text-white">
             Run
             <select
               className="field w-64 max-w-full"
@@ -113,7 +112,7 @@ export default function Compare() {
             >
               {completed.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.name} · {fmtDate(item.created_at)}
+                  {item.name}, {fmtDate(item.created_at)}
                 </option>
               ))}
             </select>

@@ -307,7 +307,7 @@ describe("Settings", () => {
     renderSettings();
 
     expect(await screen.findByText("Cold archive")).toBeInTheDocument();
-    expect(await screen.findByText("3 traces · 9 spans")).toBeInTheDocument();
+    expect(await screen.findByText("3 traces, 9 spans")).toBeInTheDocument();
     expect(screen.getByText("2.0 KB")).toBeInTheDocument();
 
     const lookup = screen.getByRole("button", { name: /look up/i });

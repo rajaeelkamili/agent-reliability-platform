@@ -89,3 +89,29 @@ class RCAReport(BaseModel):
     baseline: dict[str, Any]
     hypotheses: list[RCAHypothesis]
     evidence: dict[str, Any]
+
+
+class NetworkStop(BaseModel):
+    """One step of an agent. `stopped` counts the failed runs that ended here."""
+
+    name: str
+    runs: int
+    stopped: int
+    latency_p95_ms: float | None
+    last_stopped_trace_id: uuid.UUID | None
+
+
+class NetworkLine(BaseModel):
+    agent_name: str
+    runs: int
+    failed: int
+    # Failed runs whose failing step was not recorded or is not shown.
+    unlocated: int
+    hidden_stops: int
+    stops: list[NetworkStop]
+
+
+class Network(BaseModel):
+    start: datetime
+    end: datetime
+    lines: list[NetworkLine]

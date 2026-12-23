@@ -71,7 +71,6 @@ export default function Governance() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Reliability"
         title="Governance"
         description="Service objectives and spend budgets evaluated from the same trace evidence used for incident analysis."
         actions={
@@ -92,23 +91,21 @@ export default function Governance() {
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
-          index={0}
           label="SLOs meeting"
           value={meeting}
           icon={ShieldCheck}
           tone="success"
           hint={`${sloList.length} ${sloList.length === 1 ? "objective" : "objectives"} tracked`}
         />
-        <StatCard index={1} label="SLOs at risk" value={atRisk} icon={Target} tone={atRisk > 0 ? "danger" : "neutral"} hint="Objective or burn-rate breach" />
+        <StatCard label="SLOs at risk" value={atRisk} icon={Target} tone={atRisk > 0 ? "danger" : "neutral"} hint="Objective or burn-rate breach" />
         <StatCard
-          index={2}
           label="Budgets healthy"
           value={budgetOk}
           icon={Wallet}
           tone="success"
           hint={`${budgetList.length} ${budgetList.length === 1 ? "budget" : "budgets"} tracked`}
         />
-        <StatCard index={3} label="Budget alerts" value={budgetAlert} icon={AlertTriangle} tone={budgetAlert > 0 ? "warning" : "neutral"} hint="Above alert threshold" />
+        <StatCard label="Budget alerts" value={budgetAlert} icon={AlertTriangle} tone={budgetAlert > 0 ? "warning" : "neutral"} hint="Above alert threshold" />
       </div>
 
       <section className="space-y-3">
@@ -141,12 +138,12 @@ export default function Governance() {
                         <StatusBadge status={slo.status} />
                       </div>
                       <p className="mt-0.5 text-xs text-ink-400">
-                        {slo.agent_name ?? "All agents"} · {slo.window_days}-day window · target {fmtPct(slo.objective, 1)}
+                        {slo.agent_name ?? "All agents"}, {slo.window_days}-day window, target {fmtPct(slo.objective, 1)}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="tabular text-lg font-semibold text-ink-900">{fmtPct(slo.success_rate)}</p>
-                      <p className="text-xs uppercase tracking-wider text-ink-400">success</p>
+                      <p className="text-xs text-ink-400">success</p>
                     </div>
                   </div>
 
@@ -163,22 +160,22 @@ export default function Governance() {
 
                   <div className="mt-3 grid grid-cols-3 gap-2">
                     <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                      <p className="text-xs uppercase tracking-wider text-ink-400">P95 latency</p>
+                      <p className="text-xs text-ink-400">P95 latency</p>
                       <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">{fmtMs(slo.latency_p95_ms)}</p>
                     </div>
                     <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                      <p className="text-xs uppercase tracking-wider text-ink-400">Error rate</p>
+                      <p className="text-xs text-ink-400">Error rate</p>
                       <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">{fmtPct(slo.error_rate)}</p>
                     </div>
                     <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                      <p className="text-xs uppercase tracking-wider text-ink-400">Burn rate</p>
+                      <p className="text-xs text-ink-400">Burn rate</p>
                       <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">{burn.toFixed(2)}</p>
                     </div>
                   </div>
 
                   {slo.breaches.length > 0 && (
                     <div className="mt-3 rounded-lg border border-danger-100 bg-danger-50 px-3 py-2">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-danger-700">Breaches</p>
+                      <p className="text-xs font-semibold text-danger-700">Breaches</p>
                       <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-danger-700">
                         {slo.breaches.map((breach) => (
                           <li key={breach}>{breach}</li>
@@ -224,12 +221,12 @@ export default function Governance() {
                         {budget.hard_stop && <Badge tone="dark">hard stop</Badge>}
                       </div>
                       <p className="mt-0.5 text-xs capitalize text-ink-400">
-                        {budget.agent_name ?? "All agents"} · {budget.period}
+                        {budget.agent_name ?? "All agents"}, {budget.period}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="tabular text-lg font-semibold text-ink-900">{fmtPct(budget.utilization, 1)}</p>
-                      <p className="text-xs uppercase tracking-wider text-ink-400">utilization</p>
+                      <p className="text-xs text-ink-400">utilization</p>
                     </div>
                   </div>
 

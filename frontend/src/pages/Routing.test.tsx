@@ -59,6 +59,6 @@ it("shows whether each candidate was measured or estimated", async () => {
   );
   await userEvent.click(screen.getByRole("button", { name: "Select best model" }));
 
-  expect(await screen.findByText("Quality 0.90 (benchmark) · latency measured")).toBeInTheDocument();
-  expect(screen.getByText("Quality not measured · latency estimated from tags")).toBeInTheDocument();
+  expect(await screen.findByText("Quality 0.90 (benchmark), latency measured")).toBeInTheDocument();
+  expect(screen.getByText("Quality not measured, latency estimated from tags")).toBeInTheDocument();
 });

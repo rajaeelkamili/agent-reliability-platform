@@ -69,7 +69,6 @@ export default function Failures() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Observability"
         title="Failure detection"
         description="Rule-based detection over finalized traces: failed spans and tools, failed runs, spans over 30 seconds, and uncertainty wording in model output."
         actions={
@@ -93,10 +92,10 @@ export default function Failures() {
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard index={0} label="Detected" value={failures.length} icon={AlertTriangle} tone="warning" hint="All severities" />
-        <StatCard index={1} label="Critical" value={count("critical")} icon={AlertTriangle} tone="danger" hint="Immediate attention" />
-        <StatCard index={2} label="High" value={count("high")} icon={AlertTriangle} tone="danger" hint="User-impacting" />
-        <StatCard index={3} label="Medium" value={count("medium")} icon={ShieldCheck} tone="neutral" hint="Watchlist" />
+        <StatCard label="Detected" value={failures.length} icon={AlertTriangle} tone="warning" hint="All severities" />
+        <StatCard label="Critical" value={count("critical")} icon={AlertTriangle} tone="danger" hint="Immediate attention" />
+        <StatCard label="High" value={count("high")} icon={AlertTriangle} tone="danger" hint="User-impacting" />
+        <StatCard label="Medium" value={count("medium")} icon={ShieldCheck} tone="neutral" hint="Watchlist" />
       </div>
 
       <Card className="overflow-hidden">

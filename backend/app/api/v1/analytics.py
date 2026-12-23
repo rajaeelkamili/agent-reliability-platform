@@ -6,8 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Principal, require_read
 from app.db.session import get_db
-from app.schemas.analytics import AnalyticsSummary, Overview, RCAReport
+from app.schemas.analytics import AnalyticsSummary, Network, Overview, RCAReport
 from app.services import analytics as svc
+from app.services import network as network_svc
 from app.services import overview as overview_svc
 from app.services import rca as rca_svc
 
@@ -29,6 +30,15 @@ async def overview(
     db: AsyncSession = Depends(get_db),
 ):
     return await overview_svc.overview(db, principal.tenant_id, window)
+
+
+@router.get("/network", response_model=Network)
+async def network(
+    window: Literal["24h", "7d", "30d"] = Query("24h"),
+    principal: Principal = Depends(require_read),
+    db: AsyncSession = Depends(get_db),
+):
+    return await network_svc.network(db, principal.tenant_id, window)
 
 
 @router.get("/rca", response_model=RCAReport)

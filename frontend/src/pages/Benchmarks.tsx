@@ -110,7 +110,7 @@ export default function Benchmarks() {
       const run = await api<BenchRun>("/benchmarks/runs", {
         method: "POST",
         body: JSON.stringify({
-          name: `bench · ${dataset.name}`,
+          name: `bench, ${dataset.name}`,
           dataset: dataset.name,
           config: {
             model_ids: effectiveChosen,
@@ -141,7 +141,6 @@ export default function Benchmarks() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Quality"
         title="Benchmarks"
         description="Repeated trials across models on a pinned dataset, with per-model latency percentiles, cost and seeded confidence intervals."
         actions={
@@ -158,7 +157,7 @@ export default function Benchmarks() {
       />
 
       {showForm && (
-        <Card className="animate-fade-up p-5">
+        <Card className="p-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="text-sm font-semibold text-ink-800">Configure benchmark</h2>
@@ -171,17 +170,17 @@ export default function Benchmarks() {
 
           <div className="mt-4 grid gap-3 md:grid-cols-3">
             <label className="space-y-1.5 md:col-span-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Dataset</span>
+              <span className="text-xs font-semibold text-ink-400">Dataset</span>
               <select className="field" value={effectiveDataset} onChange={(e) => setDatasetId(e.target.value)}>
                 {(datasets ?? []).map((ds) => (
                   <option key={ds.id} value={ds.id}>
-                    {ds.name} · v{ds.version}
+                    {ds.name}, v{ds.version}
                   </option>
                 ))}
               </select>
             </label>
             <label className="space-y-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Evaluator</span>
+              <span className="text-xs font-semibold text-ink-400">Evaluator</span>
               <select className="field" value={evaluator} onChange={(e) => setEvaluator(e.target.value)}>
                 <option value="exact_match">exact_match</option>
                 <option value="contains">contains</option>
@@ -197,7 +196,7 @@ export default function Benchmarks() {
 
           <div className="mt-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Models</span>
+              <span className="text-xs font-semibold text-ink-400">Models</span>
               <label className="flex items-center gap-2 text-xs text-ink-400">
                 Trials
                 <input
@@ -256,7 +255,7 @@ export default function Benchmarks() {
       <Card className="overflow-hidden">
         <CardHeader
           title="Benchmark runs"
-          description={`${runs.total} runs · dataset-hash pinned`}
+          description={`${runs.total} runs, dataset-hash pinned`}
           action={<Badge tone="neutral">nearest-rank percentiles</Badge>}
           className="pb-4"
         />
@@ -333,7 +332,7 @@ export default function Benchmarks() {
         <Card className="overflow-hidden">
           <CardHeader
             title="Results"
-            description={`${selectedRun.name} · ${selectedRun.dataset}`}
+            description={`${selectedRun.name}, ${selectedRun.dataset}`}
             action={
               <div className="flex items-center gap-2">
                 {resultsLoading && <RefreshCw size={13} className="animate-spin text-ink-400" />}

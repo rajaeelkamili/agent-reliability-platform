@@ -3012,6 +3012,124 @@
         "title": "LLMModelRead",
         "type": "object"
       },
+      "Network": {
+        "properties": {
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "lines"
+        ],
+        "title": "Network",
+        "type": "object"
+      },
+      "NetworkLine": {
+        "properties": {
+          "agent_name": {
+            "title": "Agent Name",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "hidden_stops": {
+            "title": "Hidden Stops",
+            "type": "integer"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkStop"
+            },
+            "title": "Stops",
+            "type": "array"
+          },
+          "unlocated": {
+            "title": "Unlocated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent_name",
+          "runs",
+          "failed",
+          "unlocated",
+          "hidden_stops",
+          "stops"
+        ],
+        "title": "NetworkLine",
+        "type": "object"
+      },
+      "NetworkStop": {
+        "description": "One step of an agent. `stopped` counts the failed runs that ended here.",
+        "properties": {
+          "last_stopped_trace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Stopped Trace Id"
+          },
+          "latency_p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P95 Ms"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "runs",
+          "stopped",
+          "latency_p95_ms",
+          "last_stopped_trace_id"
+        ],
+        "title": "NetworkStop",
+        "type": "object"
+      },
       "Overview": {
         "properties": {
           "agents": {
@@ -5711,6 +5829,54 @@
         "summary": "Run Retention",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/analytics/network": {
+      "get": {
+        "operationId": "network_api_v1_analytics_network_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "24h",
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "title": "Window",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Network"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Network",
+        "tags": [
+          "analytics"
         ]
       }
     },

@@ -1,4 +1,4 @@
-import { fmtMoney, fmtPct, relTime } from "./format";
+import { fmtMoney, fmtPct } from "./format";
 
 export type Period = "24h" | "7d" | "30d";
 
@@ -30,6 +30,7 @@ export type Overview = {
     failed: number;
     success_rate: number | null;
     previous_success_rate: number | null;
+    latency_p95_ms: number | null;
     last_failed_trace_id: string | null;
     last_failed_at: string | null;
   }[];
@@ -60,70 +61,30 @@ export type BudgetStatus = {
   hard_stop: boolean;
 };
 
-export type AttentionItem = {
-  id: string;
-  tone: "danger" | "warning";
-  title: string;
-  detail: string;
-  to: string;
-  action: string;
-};
+export type LimitAlert = { id: string; title: string; detail: string };
 
-/** Share of failed runs from which an agent needs attention. */
-export const FAILURE_ALERT = 0.05;
-
-/** What is wrong, since when, and where to look. Broken limits come before failing agents. */
-export function attentionItems(
-  overview: Overview,
-  slos: SLOStatus[],
-  budgets: BudgetStatus[],
-  period: Period,
-): AttentionItem[] {
-  const items: AttentionItem[] = [];
-  for (const slo of slos) {
-    if (slo.meets_objective || slo.success_rate === null) continue;
-    items.push({
+/** Objectives that are missed and budgets past their alert threshold. */
+export function limitAlerts(slos: SLOStatus[], budgets: BudgetStatus[]): LimitAlert[] {
+  const missed = slos
+    .filter((slo) => !slo.meets_objective && slo.success_rate !== null)
+    .map((slo) => ({
       id: slo.slo_id,
-      tone: "danger",
       title: `Objective missed: ${slo.name}`,
       detail: `${fmtPct(slo.success_rate)} success over ${slo.window_days} days, for a target of ${fmtPct(slo.objective)}.`,
-      to: "/governance",
-      action: "View objective",
+    }));
+  const spent = budgets
+    .filter((budget) => budget.utilization >= budget.alert_threshold)
+    .map((budget) => {
+      const exceeded = budget.utilization >= 1;
+      return {
+        id: budget.budget_id,
+        title: `${exceeded ? "Budget exceeded" : "Budget almost used"}: ${budget.name}`,
+        detail: `${fmtMoney(budget.spend_usd, 2)} spent of ${fmtMoney(budget.limit_usd, 2)} (${budget.period})${
+          exceeded && budget.hard_stop ? ". Routing is blocked." : "."
+        }`,
+      };
     });
-  }
-  for (const budget of budgets) {
-    if (budget.utilization < budget.alert_threshold) continue;
-    const exceeded = budget.utilization >= 1;
-    items.push({
-      id: budget.budget_id,
-      tone: exceeded ? "danger" : "warning",
-      title: `${exceeded ? "Budget exceeded" : "Budget almost used"}: ${budget.name}`,
-      detail: `${fmtMoney(budget.spend_usd, 2)} spent of ${fmtMoney(budget.limit_usd, 2)} (${budget.period})${
-        exceeded && budget.hard_stop ? ". Routing is blocked." : "."
-      }`,
-      to: "/governance",
-      action: "View budget",
-    });
-  }
-  for (const agent of overview.agents) {
-    if (agent.success_rate === null) continue;
-    const rate = 1 - agent.success_rate;
-    if (rate < FAILURE_ALERT) continue;
-    const before = agent.previous_success_rate === null ? null : 1 - agent.previous_success_rate;
-    const change =
-      before === null || Math.abs(rate - before) < 0.005
-        ? ""
-        : `, ${rate > before ? "up" : "down"} from ${fmtPct(before, 0)} in the previous ${periodLabels[period]}`;
-    items.push({
-      id: agent.agent_name,
-      tone: before !== null && rate > before ? "danger" : "warning",
-      title: `${agent.agent_name}: ${agent.failed} of ${agent.traces} runs failed`,
-      detail: `${fmtPct(rate, 0)} failure rate${change}. Last failure ${relTime(agent.last_failed_at)}.`,
-      to: agent.last_failed_trace_id ? `/traces?trace=${agent.last_failed_trace_id}` : "/failures",
-      action: "Open last failure",
-    });
-  }
-  return items;
+  return [...missed, ...spent];
 }
 
 export type Change = { text: string; direction: "up" | "down" | "flat" };
