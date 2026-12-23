@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncGenerator
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -32,7 +33,7 @@ async def set_tenant_context(session: AsyncSession, tenant_id: uuid.UUID | None)
     await session.execute(_TENANT_SETTING, {"tenant_id": str(tenant_id) if tenant_id else ""})
 
 
-async def get_db() -> AsyncSession:  # type: ignore[override]
+async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with SessionLocal() as session:
         await set_tenant_context(session, None)
         try:

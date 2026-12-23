@@ -19,8 +19,6 @@ dependencies = [
   "prometheus-client>=0.21",
   "structlog>=24.4",
   "openai>=1.55",
-  "langgraph>=0.2",
-  "langchain-core>=0.3",
   "opentelemetry-api>=1.28",
   "opentelemetry-sdk>=1.28",
   "opentelemetry-instrumentation-fastapi>=0.49b0",
@@ -53,6 +51,10 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

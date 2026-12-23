@@ -49,6 +49,16 @@ type Decision = {
   created_at: string;
 };
 
+function evidenceLabel(candidate: Candidate) {
+  const quality =
+    candidate.quality === null
+      ? "Quality not measured"
+      : `Quality ${candidate.quality.toFixed(2)} (benchmark)`;
+  const latency =
+    candidate.latency_source === "benchmark_p50" ? "latency measured" : "latency estimated from tags";
+  return `${quality} · ${latency}`;
+}
+
 export default function Routing() {
   const qc = useQueryClient();
   const [task, setTask] = useState("Summarize a long document");
@@ -97,7 +107,7 @@ export default function Routing() {
       <PageHeader
         eyebrow="Efficiency"
         title="Intelligent routing"
-        description="Constraint-aware model selection backed by benchmark quality and measured latency — constraints are never relaxed."
+        description="Constraint-aware model selection using real benchmark results when they exist. Simulated runs are ignored, missing measurements are labelled, and constraints are never relaxed."
         actions={
           result && (
             <Button variant="secondary" onClick={() => setResult(null)}>
@@ -114,7 +124,7 @@ export default function Routing() {
               <h2 className="text-sm font-semibold text-ink-800">Route a task</h2>
               <p className="mt-0.5 text-xs text-ink-400">Describe the workload and optional hard constraints.</p>
             </div>
-            <Badge tone="neutral">routing-v1</Badge>
+            <Badge tone="neutral">routing-v2</Badge>
           </div>
 
           <label className="mt-4 block space-y-1.5">
@@ -271,6 +281,9 @@ export default function Routing() {
                           </div>
                           <p className="truncate text-[10px] text-ink-400">
                             {candidate.reasons.length > 0 ? candidate.reasons.join(" · ") : "All constraints satisfied"}
+                          </p>
+                          <p className="truncate text-[10px] text-ink-300">
+                            {evidenceLabel(candidate)}
                           </p>
                         </div>
                         <div className="hidden text-right sm:block">

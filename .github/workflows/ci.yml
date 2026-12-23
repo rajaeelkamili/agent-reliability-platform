@@ -35,6 +35,7 @@ jobs:
       - run: cd backend && alembic upgrade head
       - run: cd backend && alembic check
       - run: cd backend && ruff check app tests
+      - run: cd backend && mypy app
       - run: cd backend && pytest -q
 
   sdk:

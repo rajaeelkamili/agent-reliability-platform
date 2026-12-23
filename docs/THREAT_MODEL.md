@@ -31,7 +31,7 @@
 |---|---|---|---|
 | Spoofing | Forged API key | SHA-256 hashed keys, revocation, expiry, scopes | Implemented |
 | Tampering | Cross-tenant trace edit | Tenant predicate in every query; 404 on foreign ids | Implemented |
-| Repudiation | Denied routing/experiment action | Audit log for control-plane mutations | Planned |
+| Repudiation | Denied routing/experiment action | Audit log for API keys, retention, archiving and dataset snapshots; experiments keep their own event trail; other mutations are not audited yet | Partial |
 | Information disclosure | Prompt bodies in logs | Structlog redaction processor; no payload logging | Implemented (logs) |
 | Information disclosure | Cross-tenant reads | Application tenant predicates + PostgreSQL RLS on every tenant table | Implemented |
 | Denial of service | Huge span payload / hot loop | Payload caps, batch limits, per-caller rate limits, backpressure | Partial |

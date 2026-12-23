@@ -129,7 +129,7 @@ async def _upsert_trace(
             if span_payload.status:
                 span.status = span_payload.status
             if span_payload.started_at is not None:
-                span.started_at = ensure_utc(span_payload.started_at)
+                span.started_at = ensure_utc(span_payload.started_at) or span.started_at
             if span_payload.ended_at is not None:
                 span.ended_at = ensure_utc(span_payload.ended_at)
             if span_payload.latency_ms is not None:

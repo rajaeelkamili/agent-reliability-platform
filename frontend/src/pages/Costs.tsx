@@ -75,7 +75,7 @@ export default function Costs() {
       <PageHeader
         eyebrow="Efficiency"
         title="Cost optimization"
-        description="Recommendations derived from observed routing, token usage and benchmark pricing — no speculative savings."
+        description="Estimates that apply catalog prices to observed token usage. They do not measure quality, so benchmark a cheaper model before switching."
         actions={
           <>
             <Button variant="secondary" onClick={() => refetch()}>

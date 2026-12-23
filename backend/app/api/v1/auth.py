@@ -81,7 +81,7 @@ async def create_key(
     principal: Principal = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    scopes = sorted(set(payload.scopes))
+    scopes: list[str] = sorted(set(payload.scopes))
     if "admin" not in principal.scopes:
         raise HTTPException(403, "only an admin key can create API keys")
     key, raw = await svc.create_key(

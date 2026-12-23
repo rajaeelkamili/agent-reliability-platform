@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.time import ensure_utc
@@ -115,9 +116,15 @@ def normalize_span_id(raw: str) -> str | None:
     return _normalize_hex_id(raw, expected_bytes=8)
 
 
-def _any_value_to_python(value: OtlpAnyValue | None) -> Any:
+def _any_value_to_python(value: OtlpAnyValue | dict[str, Any] | None) -> Any:
     if value is None:
         return None
+    if isinstance(value, dict):
+        # Values nested in arrayValue/kvlistValue arrive as plain JSON objects.
+        try:
+            value = OtlpAnyValue.model_validate(value)
+        except ValidationError as exc:
+            raise InvalidOtlpPayload("invalid nested attribute value") from exc
     if value.stringValue is not None:
         return value.stringValue
     if value.boolValue is not None:

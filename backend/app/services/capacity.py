@@ -33,7 +33,7 @@ def evaluate_capacity(
     latency_hit = p95_query_ms >= P95_QUERY_MS
     size_hit = telemetry_bytes >= TELEMETRY_BYTES
 
-    triggers = {
+    triggers: dict[str, dict[str, Any]] = {
         "ingest": {
             "hit": ingest_hit,
             "value_spans_per_second": round(spans_per_second, 3),

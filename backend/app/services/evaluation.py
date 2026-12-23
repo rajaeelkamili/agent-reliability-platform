@@ -287,6 +287,7 @@ async def run_eval(db: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) ->
     await db.commit()
 
     dataset_version_number: int | None = None
+    items: list[SnapshotItem] | list[EvalItem]
     if run.dataset_version_id is not None:
         version = await get_dataset_version(
             db, tenant_id, run.dataset_id, run.dataset_version_id

@@ -93,7 +93,7 @@ async def slo_status(
         .scalars()
         .all()
     )
-    latency_p95 = _percentile([float(value) for value in latency_values], 0.95)
+    latency_p95 = _percentile([float(value) for value in latency_values if value is not None], 0.95)
 
     breaches: list[str] = []
     if success_rate is None:

@@ -37,6 +37,12 @@ async def _dataset_name(
     return dataset.name if dataset is not None else None
 
 
+def _given(payload: dict[str, Any], key: str, default: float) -> Any:
+    """Return an explicit value, keeping 0, or the default when missing or null."""
+    value = payload.get(key)
+    return default if value is None else value
+
+
 async def create_experiment(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -64,22 +70,14 @@ async def create_experiment(
         candidate_model_id=payload.get("candidate_model_id"),
         dataset_id=payload.get("dataset_id"),
         mode=str(payload.get("mode") or "canary"),
-        traffic_percent=int(
-            payload.get("traffic_percent") if payload.get("traffic_percent") is not None else 10
-        ),
+        traffic_percent=int(_given(payload, "traffic_percent", 10)),
         metric=str(payload.get("metric") or "score_mean"),
         evaluator=str(payload.get("evaluator") or "contains"),
-        min_improvement=float(
-            payload.get("min_improvement") if payload.get("min_improvement") is not None else 0.0
-        ),
-        max_regression=float(
-            payload.get("max_regression") if payload.get("max_regression") is not None else 0.0
-        ),
-        trials=int(payload.get("trials") if payload.get("trials") is not None else 1),
-        seed=int(payload.get("seed") if payload.get("seed") is not None else 0),
-        temperature=float(
-            payload.get("temperature") if payload.get("temperature") is not None else 0.0
-        ),
+        min_improvement=float(_given(payload, "min_improvement", 0.0)),
+        max_regression=float(_given(payload, "max_regression", 0.0)),
+        trials=int(_given(payload, "trials", 1)),
+        seed=int(_given(payload, "seed", 0)),
+        temperature=float(_given(payload, "temperature", 0.0)),
         status="draft",
         created_by=actor,
         evidence={},
