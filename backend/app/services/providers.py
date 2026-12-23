@@ -61,7 +61,9 @@ async def complete(
         return _mock_completion(model_id, prompt)
 
     client = AsyncOpenAI(
-        api_key=settings.openai_api_key, base_url=settings.openai_base_url
+        api_key=settings.openai_api_key,
+        base_url=settings.openai_base_url or None,
+        max_retries=settings.llm_max_retries,
     )
     started = time.perf_counter()
     request: dict = {

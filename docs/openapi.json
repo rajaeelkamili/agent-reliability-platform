@@ -1998,7 +1998,7 @@
           },
           "evaluator": {
             "default": "contains",
-            "pattern": "^(exact_match|contains|token_f1|judge|groundedness|retrieval|safety)$",
+            "pattern": "^(exact_match|contains|numeric|token_f1|judge|groundedness|retrieval|safety)$",
             "title": "Evaluator",
             "type": "string"
           },

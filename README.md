@@ -30,7 +30,7 @@ improved quality, what a run cost, and why a model was selected — with evidenc
 - Trace/span ingestion with parent-child relationships and cost/token aggregation.
 - Trace timeline API with self-time attribution, critical path, and orphan/incomplete warnings.
 - Model registry, datasets, and a versioned evaluator registry (`exact_match`, `contains`,
-  `token_f1`, `judge`, `groundedness`, `retrieval`, `safety`) with per-item results, seeded
+  `numeric`, `token_f1`, `judge`, `groundedness`, `retrieval`, `safety`) with per-item results, seeded
   bootstrap confidence intervals, and a judge calibration report.
 - Reproducible benchmarks with immutable dataset hashes, repeated trials, p50/p95/p99, coverage,
   error rates, and confidence intervals.
@@ -134,6 +134,10 @@ See `backend/.env.example`. Important settings:
 | `AUTH_REQUIRED` | Enforce API keys (true in shared environments) |
 | `BOOTSTRAP_API_KEY` | Raw key created for the bootstrap tenant; never logged |
 | `OPENAI_API_KEY` | Empty => deterministic mock provider |
+| `OPENAI_BASE_URL` | OpenAI-compatible endpoint; a Groq URL switches the built-in models to Groq |
+| `DEFAULT_LLM_MODEL` | Model used when a run does not name one |
+| `JUDGE_MODEL` | Model that grades `judge` runs; empty => the tested model grades itself |
+| `LLM_MAX_RETRIES` | Provider retries, including on rate limits |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP export for backend self-telemetry |
 | `MAX_INGEST_BATCH_SIZE` | Batch limit for ingestion |
 | `MAX_PAYLOAD_BYTES` | Request-body ceiling (413 above it) |
@@ -154,6 +158,20 @@ See `backend/.env.example`. Important settings:
 | `RETENTION_INTERVAL_SECONDS` | Cadence of the scheduled retention job (`0` disables) |
 | `ARCHIVE_VERIFY_INTERVAL_SECONDS` | Cadence of the cold-archive integrity scan (`0` disables) |
 | `SCHEDULER_RUN_ON_START` | Run due jobs immediately when the scheduler starts |
+
+### Free real evaluations with Groq
+
+Set these in `backend/.env` (or a root `.env` for Docker) with your own Groq key:
+
+```bash
+OPENAI_API_KEY=<your Groq key>
+OPENAI_BASE_URL=https://api.groq.com/openai/v1
+DEFAULT_LLM_MODEL=openai/gpt-oss-20b
+JUDGE_MODEL=openai/gpt-oss-120b
+```
+
+The free plan has low request and token limits, so start with small datasets. Costs shown in the
+console use Groq's paid list prices.
 
 ## Tests
 

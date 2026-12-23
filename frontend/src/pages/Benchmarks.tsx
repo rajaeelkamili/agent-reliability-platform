@@ -182,6 +182,7 @@ export default function Benchmarks() {
               <select className="field" value={evaluator} onChange={(e) => setEvaluator(e.target.value)}>
                 <option value="exact_match">exact_match</option>
                 <option value="contains">contains</option>
+                <option value="numeric">numeric</option>
                 <option value="token_f1">token_f1</option>
                 <option value="groundedness">groundedness</option>
                 <option value="retrieval">retrieval</option>

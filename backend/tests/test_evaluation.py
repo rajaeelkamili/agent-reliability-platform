@@ -45,7 +45,7 @@ def test_eval_run_scores_items_and_reports_uncertainty(client):
     assert metrics["accuracy"] == 0.5
     assert metrics["simulation"] is True
     assert metrics["evaluator"] == "contains"
-    assert metrics["evaluator_version"] == 1
+    assert metrics["evaluator_version"] == 2
     assert metrics["dataset_hash"] == run["dataset_hash"]
     assert 0.0 <= metrics["score_ci95_low"] <= metrics["score_ci95_high"] <= 1.0
 

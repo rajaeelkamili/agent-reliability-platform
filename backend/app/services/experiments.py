@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import PageParams, fetch_page
 from app.models.entities import EvalDataset, Experiment, ExperimentEvent
-from app.services import benchmarking
+from app.services import benchmarking, evaluators
 
 EXPERIMENT_STATUSES = (
     "draft",
@@ -238,7 +238,7 @@ async def evaluate(db: AsyncSession, tenant_id: uuid.UUID, exp: Experiment) -> E
     _e, version = await _evaluators_for(db, tenant_id, evaluator_name)
     if (
         _e.kind == "judge" or evaluator_name == "judge"
-    ) and not (version.calibration or {}).get("calibrated"):
+    ) and not evaluators.judge_calibrated(version.calibration):
         raise HTTPException(
             status_code=409,
             detail="judge evaluator is not calibrated; calibrate it before evaluating",
