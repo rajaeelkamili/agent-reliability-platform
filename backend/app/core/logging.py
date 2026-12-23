@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 import structlog
+from structlog.typing import Processor
 
 from app.config import settings
 
@@ -42,7 +43,7 @@ def redact_processor(_logger, _method_name, event_dict):
 
 def configure_logging() -> None:
     level = getattr(logging, settings.log_level.upper(), logging.INFO)
-    shared_processors = [
+    shared_processors: list[Processor] = [
         structlog.contextvars.merge_contextvars,
         structlog.processors.add_log_level,
         structlog.processors.TimeStamper(fmt="iso", utc=True),

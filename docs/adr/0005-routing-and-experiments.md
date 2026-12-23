@@ -16,6 +16,10 @@ silently relaxed constraints when nothing matched.
 
 - Quality comes from completed benchmark results for the tenant/model, latest run first. If no
   measurement exists, quality is `null` and the decision says `quality_source: unmeasured`.
+- Simulated benchmark results are never evidence: they are excluded from quality and latency
+  (`routing-v2`; `routing-v1` counted them as measured).
+- Score weights are policy preferences, not measurements. Each decision stores them in
+  `evidence.score_policy`.
 - A quality floor with no measurement makes a model ineligible; it is never guessed.
 - Constraints are never silently relaxed. If no candidate is eligible, the decision has no chosen
   model and lists every rejection reason.

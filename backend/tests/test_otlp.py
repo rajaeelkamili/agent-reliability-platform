@@ -208,3 +208,29 @@ def test_otlp_rejects_malformed_json(client):
     )
     assert response.status_code == 400
     assert "malformed OTLP JSON" in response.json()["detail"]
+
+
+def test_nested_attribute_values_are_converted():
+    from app.schemas.otlp import OtlpAnyValue
+    from app.services.otlp import _any_value_to_python
+
+    value = OtlpAnyValue.model_validate(
+        {
+            "arrayValue": {
+                "values": [{"stringValue": "a"}, _kv("k", {"n": 1, "ok": True})["value"]]
+            }
+        }
+    )
+    assert _any_value_to_python(value) == ["a", {"n": 1, "ok": True}]
+
+
+def test_otlp_accepts_list_attributes_and_rejects_malformed_ones(client):
+    def export(values: list) -> int:
+        span = _root_span()
+        span["attributes"].append(
+            {"key": "gen_ai.response.finish_reasons", "value": {"arrayValue": {"values": values}}}
+        )
+        return client.post("/api/v1/otlp/v1/traces", json=_payload([span])).status_code
+
+    assert export([{"stringValue": "stop"}]) == 200
+    assert export([{"stringValue": {"not": "a string"}}]) == 400

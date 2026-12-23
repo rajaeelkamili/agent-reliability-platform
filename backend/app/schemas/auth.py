@@ -9,9 +9,13 @@ from pydantic import BaseModel, Field
 Scope = Literal["ingest", "read", "admin"]
 
 
+def _default_scopes() -> list[Scope]:
+    return ["read"]
+
+
 class ApiKeyCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
-    scopes: list[Scope] = Field(default_factory=lambda: ["read"], min_length=1)
+    scopes: list[Scope] = Field(default_factory=_default_scopes, min_length=1)
     expires_in_days: int | None = Field(None, ge=1, le=3650)
 
 

@@ -147,7 +147,7 @@ async def _purge(
         .where(model.tenant_id == tenant_id, column < cutoff, *criteria)
         .execution_options(synchronize_session=False)
     )
-    result = await db.execute(stmt)
+    result: Any = await db.execute(stmt)
     return int(result.rowcount or 0)
 
 

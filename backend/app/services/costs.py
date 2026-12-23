@@ -45,7 +45,7 @@ async def generate_recommendations(
     recommendations: list[CostRecommendation] = []
 
     for model_name, spend, tokens_in, tokens_out, calls in rows:
-        model = models_by_name.get(model_name)
+        model = models_by_name.get(model_name) if model_name else None
         if model is None or spend is None or float(spend) < 0.5:
             continue
 

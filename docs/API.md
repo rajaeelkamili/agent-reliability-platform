@@ -277,7 +277,8 @@ A run stores the dataset hash and fails if the dataset changed. Results include 
 
 The request accepts `task`, `agent_name`, and `constraints`. Decision response includes
 `policy_version`, `reason`, and `evidence.candidates` with `quality_source`, `latency_source`,
-`score`, and rejection reasons. If nothing matches, the chosen model is `null` and
+`score`, and rejection reasons. Only benchmark results from real provider calls count as measured;
+simulated runs leave quality `unmeasured`. `evidence.score_policy` holds the weights used. If nothing matches, the chosen model is `null` and
 `constraint_relaxation` is `none`. An exceeded hard-stop budget blocks every candidate and adds the
 budget to `evidence.budget`.
 

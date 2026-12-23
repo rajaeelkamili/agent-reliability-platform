@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
@@ -100,7 +100,7 @@ class JobQueue:
         await self.redis.aclose()
 
     async def enqueue(self, job: Job) -> str:
-        entry_id = await self.redis.xadd(self.stream, job.fields())
+        entry_id = await self.redis.xadd(self.stream, cast(dict[Any, Any], job.fields()))
         return str(entry_id)
 
     async def ensure_group(self) -> None:
@@ -112,7 +112,7 @@ class JobQueue:
 
     async def read(self, *, block_ms: int, count: int) -> list[tuple[str, dict[str, str]]]:
         """Read new entries, returning ``(entry_id, fields)`` pairs."""
-        response = await self.redis.xreadgroup(
+        response: Any = await self.redis.xreadgroup(
             self.group,
             self.consumer,
             streams={self.stream: ">"},
@@ -151,14 +151,14 @@ class JobQueue:
             payload["error"] = error[:500]
             await self.redis.xadd(
                 self.dead_letter_stream,
-                payload,
+                cast(dict[Any, Any], payload),
                 maxlen=self.dead_letter_maxlen,
                 approximate=True,
             )
             await self.ack(entry_id)
             return OUTCOME_DEAD_LETTER
 
-        await self.redis.xadd(self.stream, payload)
+        await self.redis.xadd(self.stream, cast(dict[Any, Any], payload))
         await self.ack(entry_id)
         if backoff_ms > 0:
             await asyncio.sleep(backoff_ms * attempts / 1000)

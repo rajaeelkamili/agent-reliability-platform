@@ -12,7 +12,17 @@ from app.schemas.routing import RoutingRequest
 from app.services import governance
 from app.services.models import estimate_cost, list_models
 
-POLICY_VERSION = "routing-v1"
+POLICY_VERSION = "routing-v2"
+
+# Policy preferences, not measured values. They are stored with every decision so a
+# past score can be recomputed. Changing one requires a new POLICY_VERSION.
+SCORE_POLICY: dict[str, float] = {
+    "cost_weight": 0.25,
+    "latency_weight": 0.15,
+    "cost_reference_usd": 0.05,
+    "latency_reference_ms": 2000.0,
+    "unmeasured_quality": 0.5,
+}
 
 
 def _latency_estimate(model: LLMModel, measured_p50: float | None) -> tuple[float, str]:
@@ -29,19 +39,22 @@ def _latency_estimate(model: LLMModel, measured_p50: float | None) -> tuple[floa
 async def _measured_quality(
     db: AsyncSession, tenant_id: uuid.UUID
 ) -> dict[uuid.UUID, float]:
+    """Latest accuracy per model from real provider calls; simulations are not evidence."""
     rows = await db.execute(
         select(BenchmarkResult.model_id, BenchmarkResult.accuracy)
         .join(BenchmarkRun, BenchmarkRun.id == BenchmarkResult.run_id)
         .where(
             BenchmarkResult.tenant_id == tenant_id,
             BenchmarkRun.status == "completed",
+            BenchmarkResult.simulation.is_(False),
             BenchmarkResult.accuracy.is_not(None),
         )
         .order_by(BenchmarkResult.created_at.desc())
     )
     measured: dict[uuid.UUID, float] = {}
     for model_id, accuracy in rows.all():
-        measured.setdefault(model_id, float(accuracy))
+        if accuracy is not None:
+            measured.setdefault(model_id, float(accuracy))
     return measured
 
 
@@ -54,13 +67,15 @@ async def _measured_latency(
         .where(
             BenchmarkResult.tenant_id == tenant_id,
             BenchmarkRun.status == "completed",
+            BenchmarkResult.simulation.is_(False),
             BenchmarkResult.latency_ms_p50.is_not(None),
         )
         .order_by(BenchmarkResult.created_at.desc())
     )
     measured: dict[uuid.UUID, float] = {}
     for model_id, latency in rows.all():
-        measured.setdefault(model_id, float(latency))
+        if latency is not None:
+            measured.setdefault(model_id, float(latency))
     return measured
 
 
@@ -113,10 +128,16 @@ async def route(
                 f"estimated latency {latency:.0f}ms above limit {float(max_latency):.0f}ms"
             )
 
-        quality_for_score = quality if quality is not None else 0.5
-        normalized_cost = min(cost / 0.05, 1.0)
-        normalized_latency = min(latency / 2000.0, 1.0)
-        score = quality_for_score - 0.25 * normalized_cost - 0.15 * normalized_latency
+        quality_for_score = (
+            quality if quality is not None else SCORE_POLICY["unmeasured_quality"]
+        )
+        normalized_cost = min(cost / SCORE_POLICY["cost_reference_usd"], 1.0)
+        normalized_latency = min(latency / SCORE_POLICY["latency_reference_ms"], 1.0)
+        score = (
+            quality_for_score
+            - SCORE_POLICY["cost_weight"] * normalized_cost
+            - SCORE_POLICY["latency_weight"] * normalized_latency
+        )
 
         candidates.append(
             {
@@ -154,7 +175,11 @@ async def route(
             reason = (
                 "No model satisfies the supplied constraints. Constraints were not relaxed."
             )
-        evidence = {"candidates": candidates, "constraint_relaxation": "none"}
+        evidence: dict[str, Any] = {
+            "candidates": candidates,
+            "constraint_relaxation": "none",
+            "score_policy": SCORE_POLICY,
+        }
         if budget_breach is not None:
             evidence["budget"] = budget_breach
         decision = RoutingDecision(
@@ -187,6 +212,7 @@ async def route(
                 "candidates": candidates,
                 "selected": best,
                 "constraint_relaxation": "none",
+                "score_policy": SCORE_POLICY,
             },
         )
 

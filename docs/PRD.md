@@ -102,5 +102,5 @@ changes, experiments, and budgets in one auditable system.
 
 ## Current status
 
-Phase 1 (foundations: tenancy/auth, migrations, health, packaging, CI, mock provider, honest
-metrics) is implemented and tested. See `docs/IMPLEMENTATION_PLAN.md`.
+Phases 1–8 are implemented to varying depth. See `docs/GAP_ANALYSIS.md` for what is partial and
+`docs/IMPLEMENTATION_PLAN.md` for the detail of each phase.

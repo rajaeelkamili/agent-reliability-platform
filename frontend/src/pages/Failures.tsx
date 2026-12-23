@@ -71,7 +71,7 @@ export default function Failures() {
       <PageHeader
         eyebrow="Observability"
         title="Failure detection"
-        description="Rule-based detection over finalized traces: tool errors, loops, empty outputs, budget breaches and latency anomalies."
+        description="Rule-based detection over finalized traces: failed spans and tools, failed runs, spans over 30 seconds, and uncertainty wording in model output."
         actions={
           <>
             <Button variant="secondary" onClick={() => refetch()}>
