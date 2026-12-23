@@ -16,6 +16,7 @@ import {
 import { api } from "../lib/api";
 import { durationMs, fmtDate, fmtMoney, fmtMs, fmtNumber, fmtPct, relTime } from "../lib/format";
 import { useClientPagination } from "../lib/pagination";
+import { RunJourney } from "../components/RunJourney";
 import { Pagination } from "../components/Pagination";
 import {
   Badge,
@@ -99,7 +100,7 @@ function spanBar(kind: string, status: string, critical: boolean) {
   if (critical) return "bg-accent-500";
   switch (kind) {
     case "llm":
-      return "bg-sky-400";
+      return "bg-ink-400";
     case "tool":
       return "bg-success-500";
     case "retrieval":
@@ -114,7 +115,7 @@ function spanBar(kind: string, status: string, critical: boolean) {
 function MiniStat({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="rounded-xl border border-line/70 bg-white px-3.5 py-3">
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">{label}</p>
+      <p className="text-xs font-semibold text-ink-400">{label}</p>
       <p className={cn("tabular mt-1 text-sm font-semibold text-ink-800", mono && "font-mono text-xs")}>{value}</p>
     </div>
   );
@@ -245,7 +246,6 @@ export default function Traces() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Observability"
         title="Traces"
         description="End-to-end agent executions with span-level latency, critical path and cost attribution."
         actions={
@@ -316,9 +316,6 @@ export default function Traces() {
               >
                 <Td>
                   <div className="flex items-center gap-2.5">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent-50 text-xs font-bold text-accent-600">
-                      {trace.agent_name.slice(0, 2).toUpperCase()}
-                    </span>
                     <div className="min-w-0">
                       <p className="truncate font-medium text-ink-800">{trace.agent_name}</p>
                       {trace.metadata?.scenario ? (
@@ -405,16 +402,26 @@ export default function Traces() {
 
             {timeline.warnings.length > 0 && (
               <div className="rounded-xl border border-warning-100 bg-warning-50 px-3.5 py-2.5 text-xs text-warning-700">
-                {timeline.warnings.join(" · ")}
+                {timeline.warnings.join(", ")}
               </div>
             )}
+
+            <section aria-label="Journey" className="border-t-[3px] border-ink-900 pt-4">
+              <h3 className="mb-3 text-lg font-bold text-ink-900">Journey</h3>
+              <RunJourney
+                spans={spans}
+                status={detail.status}
+                selected={expandedSpan}
+                onSelect={(id) => setExpandedSpan(expandedSpan === id ? null : id)}
+              />
+            </section>
 
             <Card className="p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-ink-800">Timeline waterfall</h3>
+                  <h3 className="text-lg font-bold text-ink-900">Timeline</h3>
                   <p className="mt-0.5 text-xs text-ink-400">
-                    {spans.length} spans · critical path highlighted
+                    {spans.length} spans, critical path highlighted
                   </p>
                 </div>
                 <Badge tone="accent">
@@ -463,7 +470,7 @@ export default function Traces() {
                           <div
                             className={cn("absolute top-0 h-5 rounded", spanBar(span.kind, span.status, span.on_critical_path))}
                             style={{ left: `${left}%`, width: `${width}%` }}
-                            title={`${span.latency_ms} ms · self ${span.self_ms} ms`}
+                            title={`${span.latency_ms} ms, self ${span.self_ms} ms`}
                           />
                         </div>
                         <span className="tabular w-16 shrink-0 text-right text-xs text-ink-400">
@@ -478,7 +485,7 @@ export default function Traces() {
                             <StatusBadge status={span.status} />
                             {span.model && <Badge tone="neutral">{span.model}</Badge>}
                             <span className="tabular ml-auto text-xs text-ink-400">
-                              self {fmtMs(span.self_ms)} · {span.percent_of_trace.toFixed(1)}% of trace
+                              self {fmtMs(span.self_ms)}, {span.percent_of_trace.toFixed(1)}% of trace
                             </span>
                           </div>
                           {span.error && (
@@ -488,13 +495,13 @@ export default function Traces() {
                           )}
                           <div className="mt-2 grid grid-cols-2 gap-2">
                             <div>
-                              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-400">Input</p>
+                              <p className="mb-1 text-xs font-semibold text-ink-400">Input</p>
                               <pre className="max-h-32 overflow-auto rounded-lg bg-surface-subtle p-2 text-xs leading-relaxed text-ink-500">
                                 {JSON.stringify(fullSpan.input, null, 2)}
                               </pre>
                             </div>
                             <div>
-                              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-400">Output</p>
+                              <p className="mb-1 text-xs font-semibold text-ink-400">Output</p>
                               <pre className="max-h-32 overflow-auto rounded-lg bg-surface-subtle p-2 text-xs leading-relaxed text-ink-500">
                                 {JSON.stringify(fullSpan.output, null, 2)}
                               </pre>
@@ -509,7 +516,7 @@ export default function Traces() {
 
               <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-xs text-ink-400">
                 <span className="flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-accent-500" /> Critical path</span>
-                <span className="flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-sky-400" /> LLM</span>
+                <span className="flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-ink-400" /> LLM</span>
                 <span className="flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-success-500" /> Tool</span>
                 <span className="flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-warning-400" /> Retrieval</span>
                 <span className="flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-danger-500" /> Error</span>
@@ -520,21 +527,21 @@ export default function Traces() {
               <div className="flex items-center gap-2 rounded-xl border border-line/70 bg-white px-3.5 py-3">
                 <Clock size={15} className="text-ink-400" />
                 <div>
-                  <p className="text-xs uppercase tracking-wider text-ink-400">Ended</p>
+                  <p className="text-xs text-ink-400">Ended</p>
                   <p className="text-xs font-medium text-ink-700">{fmtDate(detail.ended_at)}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-line/70 bg-white px-3.5 py-3">
                 <Layers size={15} className="text-ink-400" />
                 <div>
-                  <p className="text-xs uppercase tracking-wider text-ink-400">Warnings</p>
+                  <p className="text-xs text-ink-400">Warnings</p>
                   <p className="text-xs font-medium text-ink-700">{timeline.warnings.length}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-line/70 bg-white px-3.5 py-3">
                 <GitBranch size={15} className="text-ink-400" />
                 <div>
-                  <p className="text-xs uppercase tracking-wider text-ink-400">Complete</p>
+                  <p className="text-xs text-ink-400">Complete</p>
                   <p className="text-xs font-medium text-ink-700">{detail.is_complete ? "Yes" : "No"}</p>
                 </div>
               </div>

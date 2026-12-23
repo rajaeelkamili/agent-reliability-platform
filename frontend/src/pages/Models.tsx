@@ -63,7 +63,6 @@ export default function Models() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Efficiency"
         title="Model registry"
         description="Provider catalog with pricing, context limits and capability tags used by the routing policy."
         actions={
@@ -75,9 +74,9 @@ export default function Models() {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-        <StatCard index={0} label="Models" value={models.length} icon={Cpu} hint="Registered in this workspace" />
-        <StatCard index={1} label="Active" value={active} icon={Boxes} tone="success" hint="Eligible for routing" />
-        <StatCard index={2} label="Providers" value={providers.size} icon={Wrench} tone="neutral" hint="Distinct upstream vendors" />
+        <StatCard label="Models" value={models.length} icon={Cpu} hint="Registered in this workspace" />
+        <StatCard label="Active" value={active} icon={Boxes} tone="success" hint="Eligible for routing" />
+        <StatCard label="Providers" value={providers.size} icon={Wrench} tone="neutral" hint="Distinct upstream vendors" />
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -101,7 +100,7 @@ export default function Models() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((model) => (
-            <Card key={model.id} className="flex flex-col p-5 transition-shadow hover:shadow-lift">
+            <Card key={model.id} className="flex flex-col p-5 transition-shadow">
               <div className="flex items-start gap-3">
                 <span
                   className={cn(
@@ -128,21 +127,21 @@ export default function Models() {
 
               <div className="mt-4 grid grid-cols-3 gap-2">
                 <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                  <p className="text-xs uppercase tracking-wider text-ink-400">Context</p>
+                  <p className="text-xs text-ink-400">Context</p>
                   <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">{fmtNumber(model.context_window)}</p>
                 </div>
                 <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                  <p className="text-xs uppercase tracking-wider text-ink-400">Input / 1k</p>
+                  <p className="text-xs text-ink-400">Input / 1k</p>
                   <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">${model.cost_input_per_1k.toFixed(4)}</p>
                 </div>
                 <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                  <p className="text-xs uppercase tracking-wider text-ink-400">Output / 1k</p>
+                  <p className="text-xs text-ink-400">Output / 1k</p>
                   <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">${model.cost_output_per_1k.toFixed(4)}</p>
                 </div>
               </div>
 
               <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-4">
-                <span className="text-xs uppercase tracking-wider text-ink-400">{model.provider}</span>
+                <span className="text-xs text-ink-400">{model.provider}</span>
                 <span className="text-ink-200">·</span>
                 {model.supports_tools && <Badge tone="info">tools</Badge>}
                 {model.supports_vision && <Badge tone="accent">vision</Badge>}

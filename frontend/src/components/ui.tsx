@@ -49,7 +49,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold",
         badgeTones[tone],
         className,
       )}
@@ -99,11 +99,11 @@ type ButtonVariant = "primary" | "accent" | "secondary" | "ghost" | "danger" | "
 type ButtonSize = "sm" | "md";
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: "bg-ink-900 text-white shadow-sm hover:bg-ink-800",
-  accent: "bg-accent-600 text-white shadow-sm hover:bg-accent-700",
+  primary: "bg-ink-900 text-white hover:bg-ink-800",
+  accent: "bg-signal text-ink-900 hover:bg-signal-dark",
   secondary: "bg-white text-ink-700 ring-1 ring-inset ring-line hover:bg-ink-50",
   ghost: "text-ink-500 hover:bg-ink-100/70 hover:text-ink-800",
-  danger: "bg-danger-600 text-white shadow-sm hover:bg-danger-700",
+  danger: "bg-danger-600 text-white hover:bg-danger-700",
   subtle: "bg-ink-100/60 text-ink-700 hover:bg-ink-100",
 };
 
@@ -114,7 +114,7 @@ const buttonSizes: Record<ButtonSize, string> = {
 
 export function buttonClass(variant: ButtonVariant = "primary", size: ButtonSize = "md", className?: string) {
   return cn(
-    "inline-flex items-center justify-center font-medium transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex items-center justify-center font-semibold transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-50",
     buttonVariants[variant],
     buttonSizes[size],
     className,
@@ -146,27 +146,30 @@ export function Button({
 /* Layout primitives                                                   */
 /* ------------------------------------------------------------------ */
 
+/** Full-width sign at the top of a page: what it is, what to do, and optional figures. */
 export function PageHeader({
-  eyebrow,
   title,
   description,
   actions,
+  children,
 }: {
-  eyebrow?: string;
   title: string;
   description?: string;
   actions?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
-        {eyebrow && (
-          <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-accent-600">{eyebrow}</p>
-        )}
-        <h1 className="text-[26px] font-semibold tracking-tight text-ink-900">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-400">{description}</p>}
+    <div className="page-sign">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="max-w-[24ch] text-balance text-[32px] font-extrabold leading-[1.08] tracking-tight text-white sm:text-[44px]">
+            {title}
+          </h1>
+          {description && <p className="mt-2 max-w-2xl text-base leading-relaxed text-white/85">{description}</p>}
+        </div>
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {children}
     </div>
   );
 }
@@ -201,8 +204,8 @@ export function CardHeader({
   return (
     <div className={cn("flex items-start justify-between gap-4 px-5 pt-5", className)}>
       <div className="min-w-0">
-        <h2 className="text-sm font-semibold text-ink-800">{title}</h2>
-        {description && <p className="mt-0.5 text-xs text-ink-400">{description}</p>}
+        <h2 className="text-lg font-bold leading-tight text-ink-900">{title}</h2>
+        {description && <p className="mt-0.5 text-sm text-ink-400">{description}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
@@ -215,39 +218,29 @@ export function StatCard({
   icon: Icon,
   hint,
   tone = "accent",
-  index = 0,
 }: {
   label: string;
   value: ReactNode;
   icon: LucideIcon;
   hint?: ReactNode;
   tone?: "accent" | "success" | "warning" | "danger" | "neutral";
-  index?: number;
 }) {
   const tones = {
-    accent: "bg-accent-50 text-accent-600",
-    success: "bg-success-50 text-success-600",
-    warning: "bg-warning-50 text-warning-600",
-    danger: "bg-danger-50 text-danger-600",
-    neutral: "bg-ink-100/70 text-ink-500",
+    accent: "text-accent-600",
+    success: "text-success-600",
+    warning: "text-warning-600",
+    danger: "text-danger-600",
+    neutral: "text-ink-400",
   };
   return (
-    <div className="card animate-fade-up p-4 sm:p-5" style={{ animationDelay: `${index * 45}ms` }}>
+    <div className="card p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">{label}</p>
-        <span className={cn("hidden h-9 w-9 shrink-0 place-items-center rounded-xl sm:grid", tones[tone])}>
-          <Icon size={17} strokeWidth={1.8} />
-        </span>
+        <p className="text-sm font-semibold text-ink-500">{label}</p>
+        <Icon size={18} className={cn("hidden shrink-0 sm:block", tones[tone])} aria-hidden />
       </div>
-      <p className="tabular mt-3 text-[26px] font-semibold leading-none tracking-tight text-ink-900">{value}</p>
+      <p className="tabular mt-2 text-[32px] font-extrabold leading-none tracking-tight text-ink-900">{value}</p>
       {hint && <p className="mt-2 truncate text-xs text-ink-400">{hint}</p>}
     </div>
-  );
-}
-
-export function SectionLabel({ children }: { children: ReactNode }) {
-  return (
-    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-400">{children}</p>
   );
 }
 
@@ -287,10 +280,9 @@ export function Skeleton({ className }: { className?: string }) {
 export function PageSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <Skeleton className="h-3 w-24" />
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-4 w-96" />
+      <div className="page-sign">
+        <Skeleton className="h-11 w-64 bg-white/15" />
+        <Skeleton className="mt-3 h-5 w-full max-w-96 bg-white/15" />
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
@@ -322,8 +314,8 @@ export function ProgressBar({
     danger: "bg-danger-500",
   };
   return (
-    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-ink-100", className)}>
-      <div className={cn("h-full rounded-full transition-all duration-500", tones[tone])} style={{ width: `${pct}%` }} />
+    <div className={cn("h-2 w-full overflow-hidden bg-ink-100", className)}>
+      <div className={cn("h-full transition-all duration-500", tones[tone])} style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -344,7 +336,7 @@ export function Th({ children, className }: { children?: ReactNode; className?: 
   return (
     <th
       className={cn(
-        "whitespace-nowrap border-b border-line bg-surface-subtle/60 px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.12em] text-ink-400",
+        "whitespace-nowrap border-b border-line bg-surface-subtle/60 px-4 py-2.5 text-left text-xs font-semibold text-ink-400",
         className,
       )}
     >
@@ -373,7 +365,7 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-surface-muted p-1">
+    <div role="group" aria-label={label} className="inline-flex max-w-full items-center gap-1 overflow-x-auto bg-surface-muted p-1">
       {options.map((opt) => (
         <button
           key={opt.value}
@@ -381,7 +373,7 @@ export function Segmented<T extends string>({
           aria-pressed={value === opt.value}
           className={cn(
             "focus-ring inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors",
-            value === opt.value ? "bg-white text-ink-900 shadow-sm" : "text-ink-500 hover:text-ink-700",
+            value === opt.value ? "bg-white text-ink-900" : "text-ink-500 hover:text-ink-700",
           )}
         >
           {opt.label}
@@ -491,11 +483,11 @@ export function Drawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 z-50 !m-0 flex justify-end">
       <button
         aria-label="Close panel"
         onClick={onClose}
-        className="absolute inset-0 bg-ink-950/40 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-ink-950/40 "
       />
       <div
         role="dialog"
@@ -535,11 +527,11 @@ export function ChartTooltip({ active, payload, label, format }: any) {
   return (
     <div className="rounded-xl border border-line bg-white px-3 py-2 shadow-lift">
       {label !== undefined && (
-        <p className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">{label}</p>
+        <p className="mb-1 text-xs font-semibold text-ink-400">{label}</p>
       )}
       {payload.map((entry: any, index: number) => (
         <p key={index} className="flex items-center gap-2 text-xs text-ink-600">
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: entry.color || entry.fill || "#6c5cf7" }} />
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: entry.color || entry.fill || "#0a6fb4" }} />
           <span>{entry.name}</span>
           <span className="tabular ml-auto font-medium text-ink-900">
             {format ? format(entry.value) : typeof entry.value === "number" ? entry.value.toLocaleString() : entry.value}

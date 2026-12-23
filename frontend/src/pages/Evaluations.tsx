@@ -223,7 +223,6 @@ export default function Evaluations() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Quality"
         title="Evaluations"
         description="Versioned datasets, calibrated evaluators and reproducible runs with seeded confidence intervals."
         actions={
@@ -240,7 +239,7 @@ export default function Evaluations() {
       />
 
       {showForm && (
-        <Card className="animate-fade-up p-5">
+        <Card className="p-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="text-sm font-semibold text-ink-800">Run an evaluation</h2>
@@ -252,17 +251,17 @@ export default function Evaluations() {
           </div>
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             <label className="space-y-1.5 xl:col-span-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Dataset</span>
+              <span className="text-xs font-semibold text-ink-400">Dataset</span>
               <select className="field" value={effectiveDataset} onChange={(e) => setDatasetId(e.target.value)}>
                 {datasetList.map((ds) => (
                   <option key={ds.id} value={ds.id}>
-                    {ds.name} · v{ds.version}
+                    {ds.name}, v{ds.version}
                   </option>
                 ))}
               </select>
             </label>
             <label className="space-y-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Model</span>
+              <span className="text-xs font-semibold text-ink-400">Model</span>
               <select className="field" value={modelId} onChange={(e) => setModelId(e.target.value)}>
                 <option value="">Default provider</option>
                 {(models ?? []).map((m) => (
@@ -273,7 +272,7 @@ export default function Evaluations() {
               </select>
             </label>
             <label className="space-y-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Evaluator</span>
+              <span className="text-xs font-semibold text-ink-400">Evaluator</span>
               <select className="field" value={evaluator} onChange={(e) => setEvaluator(e.target.value)}>
                 {evaluators.map((ev) => (
                   <option key={ev.value} value={ev.value}>
@@ -284,11 +283,11 @@ export default function Evaluations() {
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Seed</span>
+                <span className="text-xs font-semibold text-ink-400">Seed</span>
                 <input className="field" value={seed} onChange={(e) => setSeed(e.target.value)} inputMode="numeric" />
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Temp.</span>
+                <span className="text-xs font-semibold text-ink-400">Temp.</span>
                 <input
                   className="field"
                   value={temperature}
@@ -326,7 +325,7 @@ export default function Evaluations() {
           <div>
             <h2 className="text-sm font-semibold text-ink-800">Datasets</h2>
             <p className="mt-0.5 text-xs text-ink-400">
-              Showing {Math.min(6, datasetList.length)} of {datasetList.length} · newest first
+              Showing {Math.min(6, datasetList.length)} of {datasetList.length}, newest first
             </p>
           </div>
         </div>
@@ -342,7 +341,7 @@ export default function Evaluations() {
               <Card
                 key={dataset.id}
                 className={cn(
-                  "cursor-pointer p-4 transition-shadow hover:shadow-lift",
+                  "cursor-pointer p-4 transition-shadow",
                   dataset.id === effectiveDataset && "ring-2 ring-accent-200",
                 )}
                 onClick={() => {
@@ -404,7 +403,7 @@ export default function Evaluations() {
           <>
             <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
               <label className="space-y-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">
+                <span className="text-xs font-semibold text-ink-400">
                   Judge evaluator
                 </span>
                 <select
@@ -423,7 +422,7 @@ export default function Evaluations() {
                 </select>
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">
+                <span className="text-xs font-semibold text-ink-400">
                   Version
                 </span>
                 <select
@@ -439,7 +438,7 @@ export default function Evaluations() {
                 </select>
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">
+                <span className="text-xs font-semibold text-ink-400">
                   Calibration dataset
                 </span>
                 <select
@@ -449,13 +448,13 @@ export default function Evaluations() {
                 >
                   {datasetList.map((dataset) => (
                     <option key={dataset.id} value={dataset.id}>
-                      {dataset.name} · v{dataset.version}
+                      {dataset.name}, v{dataset.version}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">
+                <span className="text-xs font-semibold text-ink-400">
                   Min labelled samples
                 </span>
                 <input
@@ -481,7 +480,7 @@ export default function Evaluations() {
                     key={item.label}
                     className="rounded-lg border border-line/70 bg-surface-subtle/50 px-2.5 py-2"
                   >
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">
+                    <p className="text-xs font-semibold text-ink-400">
                       {item.label}
                     </p>
                     <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">{item.value}</p>
@@ -518,7 +517,7 @@ export default function Evaluations() {
         <CardHeader
           title="Runs"
           description={`${runs.total} evaluation runs`}
-          action={<Badge tone="neutral">seeded bootstrap · 1000 resamples</Badge>}
+          action={<Badge tone="neutral">seeded bootstrap, 1000 resamples</Badge>}
           className="pb-4"
         />
         <Table>
@@ -627,7 +626,7 @@ export default function Evaluations() {
                 },
               ].map((item) => (
                 <div key={item.label} className="rounded-xl border border-line/70 bg-white px-3 py-2.5">
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">{item.label}</p>
+                  <p className="text-xs font-semibold text-ink-400">{item.label}</p>
                   <p className="tabular mt-1 text-sm font-semibold text-ink-800">{item.value}</p>
                 </div>
               ))}
@@ -646,7 +645,7 @@ export default function Evaluations() {
                     <ShieldCheck size={14} /> Judge version calibrated
                   </span>
                   <span className="tabular">
-                    agreement {fmtPct(selected.metrics.evaluator_calibration.agreement)} · F1{" "}
+                    agreement {fmtPct(selected.metrics.evaluator_calibration.agreement)}, F1{" "}
                     {fmtPct(selected.metrics.evaluator_calibration.f1)}
                   </span>
                 </div>

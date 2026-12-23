@@ -73,7 +73,6 @@ export default function Costs() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Efficiency"
         title="Cost optimization"
         description="Estimates that apply catalog prices to observed token usage. They do not measure quality, so benchmark a cheaper model before switching."
         actions={
@@ -98,7 +97,6 @@ export default function Costs() {
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
-          index={0}
           label="Potential savings"
           value={fmtMoney(totalSavings, 2)}
           icon={ArrowDownRight}
@@ -106,14 +104,13 @@ export default function Costs() {
           hint="Sum of open recommendations"
         />
         <StatCard
-          index={1}
           label="Recommendations"
           value={recommendations.length}
           icon={Lightbulb}
           hint="Generated from telemetry"
         />
-        <StatCard index={2} label="Open" value={open} icon={Wallet} tone="warning" hint="Awaiting review" />
-        <StatCard index={3} label="Applied" value={applied} icon={Coins} tone="neutral" hint="Adopted changes" />
+        <StatCard label="Open" value={open} icon={Wallet} tone="warning" hint="Awaiting review" />
+        <StatCard label="Applied" value={applied} icon={Coins} tone="neutral" hint="Adopted changes" />
       </div>
 
       {recommendations.length === 0 ? (
@@ -147,7 +144,7 @@ export default function Costs() {
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="tabular text-lg font-semibold text-success-600">{fmtMoney(rec.estimated_savings_usd, 2)}</p>
-                    <p className="text-xs uppercase tracking-wider text-ink-400">est. savings</p>
+                    <p className="text-xs text-ink-400">est. savings</p>
                   </div>
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-line pt-3">

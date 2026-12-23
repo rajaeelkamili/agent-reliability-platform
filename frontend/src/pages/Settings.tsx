@@ -462,7 +462,6 @@ export default function Settings() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Workspace"
         title="API keys & access"
         description="Issue scoped credentials for ingestion, dashboards and automation. Keys are hashed server-side and shown once."
         actions={
@@ -481,17 +480,17 @@ export default function Settings() {
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">Tenant</p>
+          <p className="text-xs font-semibold text-ink-400">Tenant</p>
           <p className="mt-2 text-sm font-semibold text-ink-900">{me?.tenant_name ?? "—"}</p>
           <p className="mt-0.5 font-mono text-xs text-ink-400">{me?.tenant_slug}</p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">Project</p>
+          <p className="text-xs font-semibold text-ink-400">Project</p>
           <p className="mt-2 text-sm font-semibold text-ink-900">{me?.project_name ?? "All projects"}</p>
           <p className="mt-0.5 font-mono text-xs text-ink-400">{me?.project_slug ?? "—"}</p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">Session</p>
+          <p className="text-xs font-semibold text-ink-400">Session</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {(me?.scopes ?? []).map((scope) => (
               <Badge key={scope} tone={scope === "admin" ? "accent" : "neutral"}>
@@ -812,8 +811,8 @@ export default function Settings() {
                           </p>
                         )}
                         <p className="mt-1 text-xs text-ink-400">
-                          {hint} · global {retentionValue(globalValue)}
-                          {isAdmin && ` · effective ${retentionValue(effectiveValue)}`}
+                          {hint}, global {retentionValue(globalValue)}
+                          {isAdmin && `, effective ${retentionValue(effectiveValue)}`}
                         </p>
                       </div>
                     );
@@ -848,7 +847,7 @@ export default function Settings() {
                         </p>
                         {retention.data.legal_hold && (
                           <p className="mt-1.5 text-xs text-danger-700">
-                            {retention.data.legal_hold_reason ?? "No reason recorded"} · set{" "}
+                            {retention.data.legal_hold_reason ?? "No reason recorded"}, set{" "}
                             {retention.data.legal_hold_set_at
                               ? fmtDate(retention.data.legal_hold_set_at)
                               : "—"}
@@ -993,7 +992,7 @@ export default function Settings() {
                         {archiveTrace.trace.agent_name}
                       </p>
                       <p className="mt-0.5 text-xs text-ink-500">
-                        {archiveTrace.trace.status} · started{" "}
+                        {archiveTrace.trace.status}, started{" "}
                         {fmtDate(archiveTrace.trace.started_at)} ·{" "}
                         {archiveTrace.spans.length} span
                         {archiveTrace.spans.length === 1 ? "" : "s"}
@@ -1014,7 +1013,7 @@ export default function Settings() {
                       ["Archived", fmtDate(archiveTrace.archive.created_at)],
                     ].map(([label, value]) => (
                       <div key={label} className="rounded-lg bg-ink-50 px-3 py-2">
-                        <p className="text-xs uppercase tracking-wider text-ink-400">
+                        <p className="text-xs text-ink-400">
                           {label}
                         </p>
                         <p className="mt-0.5 text-xs font-medium text-ink-700">{value}</p>
@@ -1035,7 +1034,7 @@ export default function Settings() {
                             {span.name}
                           </span>
                           <span className="shrink-0 text-ink-400">
-                            {span.model ? `${span.model} · ` : ""}
+                            {span.model ? `${span.model}, ` : ""}
                             {fmtMs(span.latency_ms)}
                           </span>
                         </div>
@@ -1096,7 +1095,7 @@ export default function Settings() {
                       </Td>
                       <Td>
                         <span className="text-xs text-ink-500">
-                          {item.trace_count} traces · {item.span_count} spans
+                          {item.trace_count} traces, {item.span_count} spans
                         </span>
                       </Td>
                       <Td>

@@ -56,7 +56,7 @@ function evidenceLabel(candidate: Candidate) {
       : `Quality ${candidate.quality.toFixed(2)} (benchmark)`;
   const latency =
     candidate.latency_source === "benchmark_p50" ? "latency measured" : "latency estimated from tags";
-  return `${quality} · ${latency}`;
+  return `${quality}, ${latency}`;
 }
 
 export default function Routing() {
@@ -105,7 +105,6 @@ export default function Routing() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Efficiency"
         title="Intelligent routing"
         description="Constraint-aware model selection using real benchmark results when they exist. Simulated runs are ignored, missing measurements are labelled, and constraints are never relaxed."
         actions={
@@ -128,7 +127,7 @@ export default function Routing() {
           </div>
 
           <label className="mt-4 block space-y-1.5">
-            <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Task</span>
+            <span className="text-xs font-semibold text-ink-400">Task</span>
             <textarea
               value={task}
               onChange={(e) => setTask(e.target.value)}
@@ -140,7 +139,7 @@ export default function Routing() {
 
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="space-y-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Max cost $</span>
+              <span className="text-xs font-semibold text-ink-400">Max cost $</span>
               <input
                 value={maxCost}
                 onChange={(e) => setMaxCost(e.target.value)}
@@ -150,7 +149,7 @@ export default function Routing() {
               />
             </label>
             <label className="space-y-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Min quality</span>
+              <span className="text-xs font-semibold text-ink-400">Min quality</span>
               <input
                 value={minQuality}
                 onChange={(e) => setMinQuality(e.target.value)}
@@ -160,7 +159,7 @@ export default function Routing() {
               />
             </label>
             <label className="space-y-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Max latency ms</span>
+              <span className="text-xs font-semibold text-ink-400">Max latency ms</span>
               <input
                 value={maxLatency}
                 onChange={(e) => setMaxLatency(e.target.value)}
@@ -204,7 +203,7 @@ export default function Routing() {
             <Card className="p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">Selected model</p>
+                  <p className="text-xs font-semibold text-ink-400">Selected model</p>
                   <div className="mt-1 flex items-center gap-2">
                     <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent-50 text-accent-600">
                       <Sparkles size={15} />
@@ -228,19 +227,19 @@ export default function Routing() {
 
               <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl border border-line/70 px-3 py-2.5">
-                  <p className="text-xs uppercase tracking-wider text-ink-400">Score</p>
+                  <p className="text-xs text-ink-400">Score</p>
                   <p className="tabular mt-0.5 text-sm font-semibold text-ink-800">{selected?.score.toFixed(3) ?? "—"}</p>
                 </div>
                 <div className="rounded-xl border border-line/70 px-3 py-2.5">
-                  <p className="text-xs uppercase tracking-wider text-ink-400">Est. cost</p>
+                  <p className="text-xs text-ink-400">Est. cost</p>
                   <p className="tabular mt-0.5 text-sm font-semibold text-ink-800">{fmtMoney(result.estimated_cost_usd, 4)}</p>
                 </div>
                 <div className="rounded-xl border border-line/70 px-3 py-2.5">
-                  <p className="text-xs uppercase tracking-wider text-ink-400">Est. latency</p>
+                  <p className="text-xs text-ink-400">Est. latency</p>
                   <p className="tabular mt-0.5 text-sm font-semibold text-ink-800">{fmtMs(result.estimated_latency_ms)}</p>
                 </div>
                 <div className="rounded-xl border border-line/70 px-3 py-2.5">
-                  <p className="text-xs uppercase tracking-wider text-ink-400">Eligible</p>
+                  <p className="text-xs text-ink-400">Eligible</p>
                   <p className="tabular mt-0.5 text-sm font-semibold text-ink-800">
                     {eligible}/{candidates.length}
                   </p>
@@ -280,7 +279,7 @@ export default function Routing() {
                             {isSelected && <Badge tone="accent">selected</Badge>}
                           </div>
                           <p className="truncate text-xs text-ink-400">
-                            {candidate.reasons.length > 0 ? candidate.reasons.join(" · ") : "All constraints satisfied"}
+                            {candidate.reasons.length > 0 ? candidate.reasons.join(", ") : "All constraints satisfied"}
                           </p>
                           <p className="truncate text-xs text-ink-400">
                             {evidenceLabel(candidate)}
@@ -300,7 +299,7 @@ export default function Routing() {
               </div>
 
               <p className="mt-3 text-xs text-ink-400">
-                Policy {result.policy_version} · decision {shortId(result.id)} · {fmtDate(result.created_at)}
+                Policy {result.policy_version}, decision {shortId(result.id)}, {fmtDate(result.created_at)}
               </p>
             </Card>
           )}

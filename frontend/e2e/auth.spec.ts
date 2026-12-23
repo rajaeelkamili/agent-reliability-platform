@@ -21,7 +21,7 @@ test.describe("console access", () => {
     await page.getByRole("button", { name: "Continue" }).click();
 
     // SignIn reloads the console after /auth/me succeeds.
-    await expect(page.getByRole("heading", { name: "Reliability overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /runs|running well/i })).toBeVisible();
     await expect(page.getByText("Operational", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Sign out" }).click();
