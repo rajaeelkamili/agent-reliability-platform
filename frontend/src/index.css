@@ -71,6 +71,59 @@
   }
 }
 
+/* A run travelling along its agent's line. */
+.train {
+  offset-rotate: 0deg;
+  animation: train 1.5s ease-in-out both;
+}
+
+@keyframes train {
+  from {
+    offset-distance: 0%;
+  }
+  90% {
+    offset-distance: 100%;
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+.station-alert {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: station-alert 1.1s ease-out 2 both;
+}
+
+@keyframes station-alert {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+/* The thumb is as wide as one bar, so the pointer and the bars line up. */
+.time-range {
+  @apply absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0;
+}
+
+.time-range::-webkit-slider-thumb {
+  @apply h-20 appearance-none;
+  width: calc(100cqw / var(--buckets));
+}
+
+.time-range::-moz-range-thumb {
+  height: 80px;
+  border: 0;
+  width: calc(100cqw / var(--buckets));
+}
+
 @layer utilities {
   .tabular {
     font-variant-numeric: tabular-nums;

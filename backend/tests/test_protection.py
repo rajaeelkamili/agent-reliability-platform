@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from redis.exceptions import RedisError
@@ -140,3 +142,27 @@ def test_body_size_limit_rejects_declared_oversized_body():
 def test_body_size_limit_allows_small_body():
     client = _client(BodySizeLimitMiddleware, max_bytes=10_000)
     assert client.post("/echo", json={"blob": "x"}).status_code == 200
+
+
+def test_unavailable_redis_is_not_retried_on_every_request():
+    class DownLimiter:
+        calls = 0
+
+        async def check(self, identity: str) -> tuple[bool, float]:
+            self.calls += 1
+            raise OSError("connection refused")
+
+    async def scenario() -> tuple[int, int]:
+        shared = DownLimiter()
+        middleware = RateLimitMiddleware(app=None, requests=2, shared_limiter=shared)  # type: ignore[arg-type]
+        # The local budget still applies while Redis is left alone.
+        assert [(await middleware._consume("a", 100.0 + i))[0] for i in range(3)] == [
+            True,
+            True,
+            False,
+        ]
+        during = shared.calls
+        await middleware._consume("a", 111.0)
+        return during, shared.calls
+
+    assert asyncio.run(scenario()) == (1, 2)

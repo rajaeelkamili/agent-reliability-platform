@@ -3014,6 +3014,10 @@
       },
       "Network": {
         "properties": {
+          "bucket_hours": {
+            "title": "Bucket Hours",
+            "type": "integer"
+          },
           "end": {
             "format": "date-time",
             "title": "End",
@@ -3035,6 +3039,7 @@
         "required": [
           "start",
           "end",
+          "bucket_hours",
           "lines"
         ],
         "title": "Network",
@@ -3050,6 +3055,13 @@
             "title": "Failed",
             "type": "integer"
           },
+          "failed_by_bucket": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Failed By Bucket",
+            "type": "array"
+          },
           "hidden_stops": {
             "title": "Hidden Stops",
             "type": "integer"
@@ -3057,6 +3069,13 @@
           "runs": {
             "title": "Runs",
             "type": "integer"
+          },
+          "runs_by_bucket": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Runs By Bucket",
+            "type": "array"
           },
           "stops": {
             "items": {
@@ -3076,7 +3095,9 @@
           "failed",
           "unlocated",
           "hidden_stops",
-          "stops"
+          "stops",
+          "runs_by_bucket",
+          "failed_by_bucket"
         ],
         "title": "NetworkLine",
         "type": "object"
@@ -3115,9 +3136,23 @@
             "title": "Runs",
             "type": "integer"
           },
+          "runs_by_bucket": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Runs By Bucket",
+            "type": "array"
+          },
           "stopped": {
             "title": "Stopped",
             "type": "integer"
+          },
+          "stopped_by_bucket": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Stopped By Bucket",
+            "type": "array"
           }
         },
         "required": [
@@ -3125,7 +3160,9 @@
           "runs",
           "stopped",
           "latency_p95_ms",
-          "last_stopped_trace_id"
+          "last_stopped_trace_id",
+          "runs_by_bucket",
+          "stopped_by_bucket"
         ],
         "title": "NetworkStop",
         "type": "object"
@@ -4304,6 +4341,65 @@
           "task"
         ],
         "title": "RoutingRequest",
+        "type": "object"
+      },
+      "RunRow": {
+        "properties": {
+          "agent_name": {
+            "title": "Agent Name",
+            "type": "string"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "stopped_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped At"
+          }
+        },
+        "required": [
+          "id",
+          "agent_name",
+          "status",
+          "started_at",
+          "duration_ms",
+          "cost_usd",
+          "stopped_at"
+        ],
+        "title": "RunRow",
         "type": "object"
       },
       "SLOCreate": {
@@ -5898,6 +5994,57 @@
               "title": "Window",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent"
+            }
+          },
+          {
+            "in": "query",
+            "name": "step",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Step"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
           }
         ],
         "responses": {
@@ -5984,6 +6131,131 @@
           }
         },
         "summary": "Rca",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/runs": {
+      "get": {
+        "operationId": "runs_api_v1_analytics_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "24h",
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "title": "Window",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent"
+            }
+          },
+          {
+            "in": "query",
+            "name": "step",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Step"
+            }
+          },
+          {
+            "in": "query",
+            "name": "failed_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Failed Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunRow"
+                  },
+                  "title": "Response Runs Api V1 Analytics Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Runs",
         "tags": [
           "analytics"
         ]
