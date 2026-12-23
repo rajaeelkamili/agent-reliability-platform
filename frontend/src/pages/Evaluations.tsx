@@ -252,7 +252,7 @@ export default function Evaluations() {
           </div>
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             <label className="space-y-1.5 xl:col-span-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">Dataset</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Dataset</span>
               <select className="field" value={effectiveDataset} onChange={(e) => setDatasetId(e.target.value)}>
                 {datasetList.map((ds) => (
                   <option key={ds.id} value={ds.id}>
@@ -262,7 +262,7 @@ export default function Evaluations() {
               </select>
             </label>
             <label className="space-y-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">Model</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Model</span>
               <select className="field" value={modelId} onChange={(e) => setModelId(e.target.value)}>
                 <option value="">Default provider</option>
                 {(models ?? []).map((m) => (
@@ -273,7 +273,7 @@ export default function Evaluations() {
               </select>
             </label>
             <label className="space-y-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">Evaluator</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Evaluator</span>
               <select className="field" value={evaluator} onChange={(e) => setEvaluator(e.target.value)}>
                 {evaluators.map((ev) => (
                   <option key={ev.value} value={ev.value}>
@@ -284,11 +284,11 @@ export default function Evaluations() {
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">Seed</span>
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Seed</span>
                 <input className="field" value={seed} onChange={(e) => setSeed(e.target.value)} inputMode="numeric" />
               </label>
               <label className="space-y-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">Temp.</span>
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Temp.</span>
                 <input
                   className="field"
                   value={temperature}
@@ -299,15 +299,15 @@ export default function Evaluations() {
             </div>
           </div>
           {selectedDataset && (
-            <p className="mt-3 text-[11px] text-ink-400">
+            <p className="mt-3 text-xs text-ink-400">
               Pinned content hash{" "}
-              <code className="font-mono text-[10px] text-ink-500">
+              <code className="font-mono text-xs text-ink-500">
                 {selectedDataset.content_hash ? selectedDataset.content_hash.slice(0, 16) : "not hashed yet"}
               </code>
             </p>
           )}
           {runMutation.isError && (
-            <p className="mt-3 rounded-lg bg-danger-50 px-3 py-2 text-[11px] text-danger-700">{String(runMutation.error)}</p>
+            <p className="mt-3 rounded-lg bg-danger-50 px-3 py-2 text-xs text-danger-700">{String(runMutation.error)}</p>
           )}
           <div className="mt-4 flex items-center gap-2">
             <Button variant="accent" onClick={() => runMutation.mutate()} loading={runMutation.isPending}>
@@ -354,17 +354,17 @@ export default function Evaluations() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-ink-800">{dataset.name}</p>
-                    <p className="mt-0.5 truncate text-[11px] text-ink-400">{dataset.description || "No description"}</p>
+                    <p className="mt-0.5 truncate text-xs text-ink-400">{dataset.description || "No description"}</p>
                   </div>
                   <Badge tone="accent">v{dataset.version}</Badge>
                 </div>
-                <div className="mt-3 flex items-center justify-between text-[10px] text-ink-300">
+                <div className="mt-3 flex items-center justify-between text-xs text-ink-400">
                   <span className="flex items-center gap-1">
                     <Database size={11} /> {dataset.kind}
                   </span>
                   <span>{fmtDate(dataset.created_at)}</span>
                 </div>
-                <p className="mt-2 truncate font-mono text-[9px] text-ink-300">
+                <p className="mt-2 truncate font-mono text-xs text-ink-400">
                   {dataset.content_hash ? dataset.content_hash.slice(0, 32) : "unhashed"}
                 </p>
               </Card>
@@ -396,7 +396,7 @@ export default function Evaluations() {
         </div>
 
         {judgeEvaluators.length === 0 ? (
-          <p className="mt-4 rounded-xl border border-dashed border-line bg-surface-subtle/60 px-4 py-3 text-[11px] text-ink-400">
+          <p className="mt-4 rounded-xl border border-dashed border-line bg-surface-subtle/60 px-4 py-3 text-xs text-ink-400">
             No judge evaluator is registered yet. Execute a judge run or register an evaluator with
             kind <code>judge</code> first.
           </p>
@@ -404,7 +404,7 @@ export default function Evaluations() {
           <>
             <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
               <label className="space-y-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">
                   Judge evaluator
                 </span>
                 <select
@@ -423,7 +423,7 @@ export default function Evaluations() {
                 </select>
               </label>
               <label className="space-y-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">
                   Version
                 </span>
                 <select
@@ -439,7 +439,7 @@ export default function Evaluations() {
                 </select>
               </label>
               <label className="space-y-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">
                   Calibration dataset
                 </span>
                 <select
@@ -455,7 +455,7 @@ export default function Evaluations() {
                 </select>
               </label>
               <label className="space-y-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">
                   Min labelled samples
                 </span>
                 <input
@@ -481,7 +481,7 @@ export default function Evaluations() {
                     key={item.label}
                     className="rounded-lg border border-line/70 bg-surface-subtle/50 px-2.5 py-2"
                   >
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">
                       {item.label}
                     </p>
                     <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">{item.value}</p>
@@ -491,7 +491,7 @@ export default function Evaluations() {
             )}
 
             {calibrateMutation.isError && (
-              <p className="mt-3 rounded-lg bg-danger-50 px-3 py-2 text-[11px] text-danger-700">
+              <p className="mt-3 rounded-lg bg-danger-50 px-3 py-2 text-xs text-danger-700">
                 {String(calibrateMutation.error)}
               </p>
             )}
@@ -506,7 +506,7 @@ export default function Evaluations() {
                 {!calibrateMutation.isPending && <ShieldCheck size={13} />}
                 Calibrate version
               </Button>
-              <span className="text-[11px] text-ink-300">
+              <span className="text-xs text-ink-400">
                 Calibration persists on the evaluator version; runs fail until it passes.
               </span>
             </div>
@@ -547,7 +547,7 @@ export default function Evaluations() {
                   className="group cursor-pointer transition-colors hover:bg-surface-subtle/70"
                 >
                   <Td>
-                    <span className="font-mono text-[11px] text-ink-500">{shortId(run.id)}</span>
+                    <span className="font-mono text-xs text-ink-500">{shortId(run.id)}</span>
                   </Td>
                   <Td className="hidden max-w-[160px] truncate text-xs lg:table-cell">{datasetName(run.dataset_id)}</Td>
                   <Td>
@@ -560,7 +560,7 @@ export default function Evaluations() {
                     {metric(run, "score_mean")?.toFixed(3) ?? "—"}
                   </Td>
                   <Td className="tabular text-right text-xs">{fmtPct(metric(run, "accuracy"))}</Td>
-                  <Td className="tabular whitespace-nowrap text-right text-[11px] text-ink-400">
+                  <Td className="tabular whitespace-nowrap text-right text-xs text-ink-400">
                     {low !== null && high !== null ? `${low.toFixed(2)} – ${high.toFixed(2)}` : "—"}
                   </Td>
                   <Td className="tabular hidden text-right text-xs xl:table-cell">
@@ -627,21 +627,21 @@ export default function Evaluations() {
                 },
               ].map((item) => (
                 <div key={item.label} className="rounded-xl border border-line/70 bg-white px-3 py-2.5">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-300">{item.label}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">{item.label}</p>
                   <p className="tabular mt-1 text-sm font-semibold text-ink-800">{item.value}</p>
                 </div>
               ))}
             </div>
 
             {selected.metrics?.error && (
-              <div className="rounded-xl border border-danger-100 bg-danger-50 px-3.5 py-3 text-[11px] leading-relaxed text-danger-700">
+              <div className="rounded-xl border border-danger-100 bg-danger-50 px-3.5 py-3 text-xs leading-relaxed text-danger-700">
                 {selected.metrics.error}
               </div>
             )}
 
             {selected.metrics?.evaluator === "judge" &&
               selected.metrics?.evaluator_calibration?.calibrated && (
-                <div className="flex items-center justify-between rounded-xl border border-success-100 bg-success-50 px-3.5 py-2.5 text-[11px] text-success-700">
+                <div className="flex items-center justify-between rounded-xl border border-success-100 bg-success-50 px-3.5 py-2.5 text-xs text-success-700">
                   <span className="flex items-center gap-2">
                     <ShieldCheck size={14} /> Judge version calibrated
                   </span>
@@ -653,7 +653,7 @@ export default function Evaluations() {
               )}
 
             {selected.metrics?.limitations && (
-              <div className="flex gap-2 rounded-xl border border-warning-100 bg-warning-50 px-3.5 py-3 text-[11px] leading-relaxed text-warning-700">
+              <div className="flex gap-2 rounded-xl border border-warning-100 bg-warning-50 px-3.5 py-3 text-xs leading-relaxed text-warning-700">
                 <Sparkles size={14} className="mt-0.5 shrink-0" />
                 {selected.metrics.limitations}
               </div>
@@ -678,20 +678,20 @@ export default function Evaluations() {
                 <tbody>
                   {(results ?? []).map((result) => (
                     <tr key={result.id}>
-                      <Td className="font-mono text-[11px] text-ink-500">{shortId(result.item_id)}</Td>
+                      <Td className="font-mono text-xs text-ink-500">{shortId(result.item_id)}</Td>
                       <Td className="tabular text-right text-xs">{result.score.toFixed(3)}</Td>
                       <Td>
                         <Badge tone={result.passed ? "success" : "danger"} dot>
                           {result.passed ? "Passed" : "Failed"}
                         </Badge>
                       </Td>
-                      <Td className="text-[11px] text-ink-400">{result.error ?? "—"}</Td>
+                      <Td className="text-xs text-ink-400">{result.error ?? "—"}</Td>
                     </tr>
                   ))}
                 </tbody>
               </Table>
               {(results ?? []).length === 0 && (
-                <p className="px-5 pb-5 text-[11px] text-ink-300">No per-item results recorded.</p>
+                <p className="px-5 pb-5 text-xs text-ink-400">No per-item results recorded.</p>
               )}
             </Card>
 
@@ -699,12 +699,12 @@ export default function Evaluations() {
               <summary className="cursor-pointer list-none px-4 py-3 text-xs font-medium text-ink-500 hover:text-ink-800">
                 Run configuration
               </summary>
-              <pre className="max-h-64 overflow-auto border-t border-line bg-surface-subtle p-4 text-[10px] leading-relaxed text-ink-500">
+              <pre className="max-h-64 overflow-auto border-t border-line bg-surface-subtle p-4 text-xs leading-relaxed text-ink-500">
                 {JSON.stringify({ config: selected.config, metrics: selected.metrics }, null, 2)}
               </pre>
             </details>
 
-            <div className="flex items-center justify-between rounded-xl border border-line bg-white px-3.5 py-2.5 text-[11px] text-ink-400">
+            <div className="flex items-center justify-between rounded-xl border border-line bg-white px-3.5 py-2.5 text-xs text-ink-400">
               <span>Dataset</span>
               <span className="flex items-center gap-1 font-medium text-ink-600">
                 {datasetName(selected.dataset_id)} <ArrowUpRight size={12} />

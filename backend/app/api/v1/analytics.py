@@ -1,12 +1,14 @@
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Principal, require_read
 from app.db.session import get_db
-from app.schemas.analytics import AnalyticsSummary, RCAReport
+from app.schemas.analytics import AnalyticsSummary, Overview, RCAReport
 from app.services import analytics as svc
+from app.services import overview as overview_svc
 from app.services import rca as rca_svc
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -18,6 +20,15 @@ async def summary(
     db: AsyncSession = Depends(get_db),
 ):
     return await svc.summary(db, principal.tenant_id)
+
+
+@router.get("/overview", response_model=Overview)
+async def overview(
+    window: Literal["24h", "7d", "30d"] = Query("24h"),
+    principal: Principal = Depends(require_read),
+    db: AsyncSession = Depends(get_db),
+):
+    return await overview_svc.overview(db, principal.tenant_id, window)
 
 
 @router.get("/rca", response_model=RCAReport)

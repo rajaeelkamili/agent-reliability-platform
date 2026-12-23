@@ -49,6 +49,7 @@ export E2E_API_URL=http://127.0.0.1:8000
 npm run test:e2e
 ```
 
-The suite signs in, creates and revokes a key, and walks every route. It starts Vite on port 5174
+The suite signs in, creates and revokes a key, and walks every route. It also checks each route against
+the axe accessibility rules and for sideways scrolling on a phone. It starts Vite on port 5174
 unless `E2E_BASE_URL` is set. Set `E2E_AUTH_REQUIRED=false` to skip the sign-in spec when testing an
 open local backend.

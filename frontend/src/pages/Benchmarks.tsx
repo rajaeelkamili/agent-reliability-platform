@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   BarChart3,
   Check,
   Cpu,
   Play,
+  Scale,
   Plus,
   RefreshCw,
   Trophy,
@@ -25,6 +27,7 @@ import {
   Table,
   Td,
   Th,
+  buttonClass,
   cn,
 } from "../components/ui";
 
@@ -168,7 +171,7 @@ export default function Benchmarks() {
 
           <div className="mt-4 grid gap-3 md:grid-cols-3">
             <label className="space-y-1.5 md:col-span-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">Dataset</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Dataset</span>
               <select className="field" value={effectiveDataset} onChange={(e) => setDatasetId(e.target.value)}>
                 {(datasets ?? []).map((ds) => (
                   <option key={ds.id} value={ds.id}>
@@ -178,7 +181,7 @@ export default function Benchmarks() {
               </select>
             </label>
             <label className="space-y-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">Evaluator</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Evaluator</span>
               <select className="field" value={evaluator} onChange={(e) => setEvaluator(e.target.value)}>
                 <option value="exact_match">exact_match</option>
                 <option value="contains">contains</option>
@@ -194,8 +197,8 @@ export default function Benchmarks() {
 
           <div className="mt-4">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-300">Models</span>
-              <label className="flex items-center gap-2 text-[11px] text-ink-400">
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Models</span>
+              <label className="flex items-center gap-2 text-xs text-ink-400">
                 Trials
                 <input
                   className="h-7 w-16 rounded-lg border border-line px-2 text-xs focus:border-accent-400 focus:outline-none"
@@ -227,7 +230,7 @@ export default function Benchmarks() {
                     </span>
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-medium text-ink-700">{model.name}</span>
-                      <span className="block truncate text-[10px] text-ink-300">{model.provider}</span>
+                      <span className="block truncate text-xs text-ink-400">{model.provider}</span>
                     </span>
                   </button>
                 );
@@ -236,7 +239,7 @@ export default function Benchmarks() {
           </div>
 
           {runMutation.isError && (
-            <p className="mt-3 rounded-lg bg-danger-50 px-3 py-2 text-[11px] text-danger-700">{String(runMutation.error)}</p>
+            <p className="mt-3 rounded-lg bg-danger-50 px-3 py-2 text-xs text-danger-700">{String(runMutation.error)}</p>
           )}
           <div className="mt-4 flex items-center gap-2">
             <Button variant="accent" onClick={() => runMutation.mutate()} loading={runMutation.isPending}>
@@ -275,7 +278,7 @@ export default function Benchmarks() {
               <tr key={run.id} className="transition-colors hover:bg-surface-subtle/70">
                 <Td>
                   <p className="max-w-[220px] truncate text-xs font-medium text-ink-800">{run.name}</p>
-                  <p className="font-mono text-[10px] text-ink-300">{shortId(run.id)}</p>
+                  <p className="font-mono text-xs text-ink-400">{shortId(run.id)}</p>
                 </Td>
                 <Td className="max-w-[160px] truncate text-xs">{run.dataset}</Td>
                 <Td className="hidden xl:table-cell">
@@ -333,10 +336,13 @@ export default function Benchmarks() {
             description={`${selectedRun.name} · ${selectedRun.dataset}`}
             action={
               <div className="flex items-center gap-2">
-                {resultsLoading && <RefreshCw size={13} className="animate-spin text-ink-300" />}
+                {resultsLoading && <RefreshCw size={13} className="animate-spin text-ink-400" />}
                 <Badge tone={selectedRun.config?.provider_mode === "simulation" ? "warning" : "neutral"}>
                   {selectedRun.config?.provider_mode === "simulation" ? "simulation" : "live"}
                 </Badge>
+                <Link to={`/compare?run=${selectedRun.id}`} className={buttonClass("secondary", "sm")}>
+                  <Scale size={13} /> Compare
+                </Link>
               </div>
             }
             className="pb-4"
@@ -371,7 +377,7 @@ export default function Benchmarks() {
                         </span>
                         <div className="min-w-0">
                           <p className="truncate text-xs font-medium text-ink-800">{modelName(result.model_id)}</p>
-                          <p className="font-mono text-[9px] text-ink-300">{shortId(result.model_id)}</p>
+                          <p className="font-mono text-xs text-ink-400">{shortId(result.model_id)}</p>
                         </div>
                         {isBest && (
                           <Badge tone="accent">
@@ -381,7 +387,7 @@ export default function Benchmarks() {
                       </div>
                     </Td>
                     <Td className="tabular text-right text-xs font-semibold text-ink-900">{result.score_mean.toFixed(3)}</Td>
-                    <Td className="tabular hidden whitespace-nowrap text-right text-[11px] text-ink-400 xl:table-cell">
+                    <Td className="tabular hidden whitespace-nowrap text-right text-xs text-ink-400 xl:table-cell">
                       {result.score_ci95_low.toFixed(2)} – {result.score_ci95_high.toFixed(2)}
                     </Td>
                     <Td className="tabular text-right text-xs">{fmtPct(result.accuracy)}</Td>
@@ -399,9 +405,9 @@ export default function Benchmarks() {
             </tbody>
           </Table>
           {resultList.length === 0 && !resultsLoading && (
-            <p className="px-5 pb-5 text-[11px] text-ink-300">No results for this run yet.</p>
+            <p className="px-5 pb-5 text-xs text-ink-400">No results for this run yet.</p>
           )}
-          <div className="border-t border-line px-5 py-3 text-[10px] text-ink-300">
+          <div className="border-t border-line px-5 py-3 text-xs text-ink-400">
             Percentiles are nearest-rank. Confidence intervals reflect sampling variation across items, not provider
             nondeterminism.
           </div>

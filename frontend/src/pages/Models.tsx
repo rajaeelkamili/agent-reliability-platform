@@ -74,7 +74,7 @@ export default function Models() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <StatCard index={0} label="Models" value={models.length} icon={Cpu} hint="Registered in this workspace" />
         <StatCard index={1} label="Active" value={active} icon={Boxes} tone="success" hint="Eligible for routing" />
         <StatCard index={2} label="Providers" value={providers.size} icon={Wrench} tone="neutral" hint="Distinct upstream vendors" />
@@ -87,7 +87,7 @@ export default function Models() {
           placeholder="Search name, provider, model ID or tag…"
           className="sm:w-96"
         />
-        <p className="text-xs text-ink-300">
+        <p className="text-xs text-ink-400">
           {filtered.length} of {models.length} models
         </p>
       </div>
@@ -113,7 +113,7 @@ export default function Models() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <h3 className="truncate text-sm font-semibold text-ink-900">{model.name}</h3>
+                    <h2 className="truncate text-sm font-semibold text-ink-900">{model.name}</h2>
                     {model.active ? (
                       <Badge tone="success" dot>
                         Active
@@ -122,27 +122,27 @@ export default function Models() {
                       <Badge tone="neutral">Inactive</Badge>
                     )}
                   </div>
-                  <p className="mt-0.5 truncate font-mono text-[10px] text-ink-300">{model.model_id}</p>
+                  <p className="mt-0.5 truncate font-mono text-xs text-ink-400">{model.model_id}</p>
                 </div>
               </div>
 
               <div className="mt-4 grid grid-cols-3 gap-2">
                 <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                  <p className="text-[9px] uppercase tracking-wider text-ink-300">Context</p>
+                  <p className="text-xs uppercase tracking-wider text-ink-400">Context</p>
                   <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">{fmtNumber(model.context_window)}</p>
                 </div>
                 <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                  <p className="text-[9px] uppercase tracking-wider text-ink-300">Input / 1k</p>
+                  <p className="text-xs uppercase tracking-wider text-ink-400">Input / 1k</p>
                   <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">${model.cost_input_per_1k.toFixed(4)}</p>
                 </div>
                 <div className="rounded-lg bg-surface-subtle px-2.5 py-2">
-                  <p className="text-[9px] uppercase tracking-wider text-ink-300">Output / 1k</p>
+                  <p className="text-xs uppercase tracking-wider text-ink-400">Output / 1k</p>
                   <p className="tabular mt-0.5 text-xs font-semibold text-ink-700">${model.cost_output_per_1k.toFixed(4)}</p>
                 </div>
               </div>
 
               <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-4">
-                <span className="text-[10px] uppercase tracking-wider text-ink-300">{model.provider}</span>
+                <span className="text-xs uppercase tracking-wider text-ink-400">{model.provider}</span>
                 <span className="text-ink-200">·</span>
                 {model.supports_tools && <Badge tone="info">tools</Badge>}
                 {model.supports_vision && <Badge tone="accent">vision</Badge>}

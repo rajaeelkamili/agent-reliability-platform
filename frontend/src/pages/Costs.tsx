@@ -96,7 +96,7 @@ export default function Costs() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           index={0}
           label="Potential savings"
@@ -140,19 +140,19 @@ export default function Costs() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold text-ink-900">{rec.title}</h3>
+                      <h2 className="text-sm font-semibold text-ink-900">{rec.title}</h2>
                       <StatusBadge status={rec.status} />
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-ink-500">{rec.description}</p>
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="tabular text-lg font-semibold text-success-600">{fmtMoney(rec.estimated_savings_usd, 2)}</p>
-                    <p className="text-[10px] uppercase tracking-wider text-ink-300">est. savings</p>
+                    <p className="text-xs uppercase tracking-wider text-ink-400">est. savings</p>
                   </div>
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
                   <Badge tone="neutral">{rec.category}</Badge>
-                  <span className="text-[10px] text-ink-300">{fmtDate(rec.created_at)}</span>
+                  <span className="text-xs text-ink-400">{fmtDate(rec.created_at)}</span>
                 </div>
               </Card>
             );

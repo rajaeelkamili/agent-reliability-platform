@@ -114,7 +114,7 @@ function spanBar(kind: string, status: string, critical: boolean) {
 function MiniStat({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="rounded-xl border border-line/70 bg-white px-3.5 py-3">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-300">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">{label}</p>
       <p className={cn("tabular mt-1 text-sm font-semibold text-ink-800", mono && "font-mono text-xs")}>{value}</p>
     </div>
   );
@@ -286,7 +286,7 @@ export default function Traces() {
               { value: "running", label: "Running", count: counts.running },
             ]}
           />
-          <p className="text-xs text-ink-300 lg:ml-auto">
+          <p className="text-xs text-ink-400 lg:ml-auto">
             {filtered.length} of {items.length} traces
           </p>
         </div>
@@ -316,13 +316,13 @@ export default function Traces() {
               >
                 <Td>
                   <div className="flex items-center gap-2.5">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent-50 text-[10px] font-bold text-accent-600">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent-50 text-xs font-bold text-accent-600">
                       {trace.agent_name.slice(0, 2).toUpperCase()}
                     </span>
                     <div className="min-w-0">
                       <p className="truncate font-medium text-ink-800">{trace.agent_name}</p>
                       {trace.metadata?.scenario ? (
-                        <p className="truncate text-[10px] text-ink-300">{String(trace.metadata.scenario)}</p>
+                        <p className="truncate text-xs text-ink-400">{String(trace.metadata.scenario)}</p>
                       ) : null}
                     </div>
                   </div>
@@ -332,7 +332,7 @@ export default function Traces() {
                 </Td>
                 <Td>
                   <span className="flex items-center gap-1">
-                    <code className="font-mono text-[11px] text-ink-400">{trace.id.slice(0, 8)}</code>
+                    <code className="font-mono text-xs text-ink-400">{trace.id.slice(0, 8)}</code>
                     <CopyButton value={trace.id} />
                   </span>
                 </Td>
@@ -404,7 +404,7 @@ export default function Traces() {
             </div>
 
             {timeline.warnings.length > 0 && (
-              <div className="rounded-xl border border-warning-100 bg-warning-50 px-3.5 py-2.5 text-[11px] text-warning-700">
+              <div className="rounded-xl border border-warning-100 bg-warning-50 px-3.5 py-2.5 text-xs text-warning-700">
                 {timeline.warnings.join(" · ")}
               </div>
             )}
@@ -427,7 +427,7 @@ export default function Traces() {
                 {ticks.map((tick) => (
                   <span
                     key={tick}
-                    className="tabular flex-1 text-[9px] text-ink-300"
+                    className="tabular flex-1 text-xs text-ink-400"
                     style={{ textAlign: tick === 0 ? "left" : tick === 1 ? "right" : "center" }}
                   >
                     {fmtMs(wall * tick)}
@@ -455,7 +455,7 @@ export default function Traces() {
                           style={{ paddingLeft: `${span.depth * 12}px` }}
                         >
                           {span.on_critical_path && <Zap size={10} className="shrink-0 text-accent-500" />}
-                          <span className="truncate text-[11px] font-medium text-ink-700" title={span.name}>
+                          <span className="truncate text-xs font-medium text-ink-700" title={span.name}>
                             {span.name}
                           </span>
                         </div>
@@ -466,7 +466,7 @@ export default function Traces() {
                             title={`${span.latency_ms} ms · self ${span.self_ms} ms`}
                           />
                         </div>
-                        <span className="tabular w-16 shrink-0 text-right text-[10px] text-ink-400">
+                        <span className="tabular w-16 shrink-0 text-right text-xs text-ink-400">
                           {fmtMs(span.latency_ms)}
                         </span>
                       </button>
@@ -477,25 +477,25 @@ export default function Traces() {
                             <Badge tone={kindTone(span.kind)}>{span.kind}</Badge>
                             <StatusBadge status={span.status} />
                             {span.model && <Badge tone="neutral">{span.model}</Badge>}
-                            <span className="tabular ml-auto text-[10px] text-ink-300">
+                            <span className="tabular ml-auto text-xs text-ink-400">
                               self {fmtMs(span.self_ms)} · {span.percent_of_trace.toFixed(1)}% of trace
                             </span>
                           </div>
                           {span.error && (
-                            <p className="mt-2 rounded-lg bg-danger-50 px-2.5 py-1.5 text-[11px] text-danger-700">
+                            <p className="mt-2 rounded-lg bg-danger-50 px-2.5 py-1.5 text-xs text-danger-700">
                               {span.error}
                             </p>
                           )}
                           <div className="mt-2 grid grid-cols-2 gap-2">
                             <div>
-                              <p className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-ink-300">Input</p>
-                              <pre className="max-h-32 overflow-auto rounded-lg bg-surface-subtle p-2 text-[10px] leading-relaxed text-ink-500">
+                              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-400">Input</p>
+                              <pre className="max-h-32 overflow-auto rounded-lg bg-surface-subtle p-2 text-xs leading-relaxed text-ink-500">
                                 {JSON.stringify(fullSpan.input, null, 2)}
                               </pre>
                             </div>
                             <div>
-                              <p className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-ink-300">Output</p>
-                              <pre className="max-h-32 overflow-auto rounded-lg bg-surface-subtle p-2 text-[10px] leading-relaxed text-ink-500">
+                              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-400">Output</p>
+                              <pre className="max-h-32 overflow-auto rounded-lg bg-surface-subtle p-2 text-xs leading-relaxed text-ink-500">
                                 {JSON.stringify(fullSpan.output, null, 2)}
                               </pre>
                             </div>
@@ -507,7 +507,7 @@ export default function Traces() {
                 })}
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-[10px] text-ink-400">
+              <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-xs text-ink-400">
                 <span className="flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-accent-500" /> Critical path</span>
                 <span className="flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-sky-400" /> LLM</span>
                 <span className="flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-success-500" /> Tool</span>
@@ -518,23 +518,23 @@ export default function Traces() {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="flex items-center gap-2 rounded-xl border border-line/70 bg-white px-3.5 py-3">
-                <Clock size={15} className="text-ink-300" />
+                <Clock size={15} className="text-ink-400" />
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider text-ink-300">Ended</p>
+                  <p className="text-xs uppercase tracking-wider text-ink-400">Ended</p>
                   <p className="text-xs font-medium text-ink-700">{fmtDate(detail.ended_at)}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-line/70 bg-white px-3.5 py-3">
-                <Layers size={15} className="text-ink-300" />
+                <Layers size={15} className="text-ink-400" />
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider text-ink-300">Warnings</p>
+                  <p className="text-xs uppercase tracking-wider text-ink-400">Warnings</p>
                   <p className="text-xs font-medium text-ink-700">{timeline.warnings.length}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-line/70 bg-white px-3.5 py-3">
-                <GitBranch size={15} className="text-ink-300" />
+                <GitBranch size={15} className="text-ink-400" />
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider text-ink-300">Complete</p>
+                  <p className="text-xs uppercase tracking-wider text-ink-400">Complete</p>
                   <p className="text-xs font-medium text-ink-700">{detail.is_complete ? "Yes" : "No"}</p>
                 </div>
               </div>
@@ -544,7 +544,7 @@ export default function Traces() {
               <summary className="cursor-pointer list-none px-4 py-3 text-xs font-medium text-ink-500 hover:text-ink-800">
                 Raw trace payload
               </summary>
-              <pre className="max-h-80 overflow-auto border-t border-line bg-surface-subtle p-4 text-[10px] leading-relaxed text-ink-500">
+              <pre className="max-h-80 overflow-auto border-t border-line bg-surface-subtle p-4 text-xs leading-relaxed text-ink-500">
                 {JSON.stringify(detail, null, 2)}
               </pre>
             </details>
@@ -552,7 +552,7 @@ export default function Traces() {
         )}
       </Drawer>
 
-      <div className="flex items-center gap-2 text-[11px] text-ink-300">
+      <div className="flex items-center gap-2 text-xs text-ink-400">
         <Activity size={12} />
         Span parents are logical references — child spans may arrive before their parents.
         <span className="ml-auto flex items-center gap-1"><Timer size={12} /> durations are wall-clock</span>

@@ -1,33 +1,22 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
-import {
-  Activity,
-  ArrowUpRight,
-  BarChart3,
-  CircleCheck,
-  DollarSign,
-  RefreshCw,
-  ShieldCheck,
-  Timer,
-  TriangleAlert,
-  Wallet,
-} from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Area,
-  AreaChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import type { ReactNode } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router-dom";
+import { Activity, ArrowDown, ArrowRight, ArrowUp, CircleCheck, TriangleAlert } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, apiList } from "../lib/api";
-import { durationMs, fmtMoney, fmtMs, fmtNumber, fmtPct, relTime } from "../lib/format";
+import { fmtMoney, fmtMs, fmtNumber, fmtPct } from "../lib/format";
 import {
-  Badge,
-  Button,
+  FAILURE_ALERT,
+  attentionItems,
+  change,
+  periodLabels,
+  type BudgetStatus,
+  type Change,
+  type Overview,
+  type Period,
+  type SLOStatus,
+} from "../lib/overview";
+import {
   Card,
   CardHeader,
   ChartTooltip,
@@ -35,423 +24,333 @@ import {
   PageHeader,
   PageSkeleton,
   ProgressBar,
-  StatCard,
-  StatusBadge,
-  Table,
-  Td,
-  Th,
+  Segmented,
   buttonClass,
+  cn,
+  humanize,
 } from "../components/ui";
 
-type Summary = {
-  total_traces: number;
-  success_rate: number;
-  avg_latency_ms: number;
-  total_cost_usd: number;
-  total_tokens: number;
-  failure_counts: Record<string, number>;
-  model_usage: { model: string; calls: number; cost_usd: number }[];
-  latency_histogram: { bucket: string; count: number }[];
-};
+const COMPLETED = "#6c5cf7";
+const FAILED = "#e11d48";
+const axis = { axisLine: false, tickLine: false, tick: { fontSize: 12, fill: "#5d6b85" } } as const;
+const MAX_ITEMS = 4;
 
-type Trace = {
-  id: string;
-  agent_name: string;
-  status: string;
-  started_at: string;
-  ended_at: string | null;
-  total_tokens: number;
-  total_cost_usd: number;
-};
+function Metric({
+  label,
+  value,
+  delta,
+  good,
+  period,
+}: {
+  label: string;
+  value: ReactNode;
+  delta: Change | null;
+  good?: "up" | "down";
+  period: Period;
+}) {
+  const Arrow = delta?.direction === "up" ? ArrowUp : ArrowDown;
+  const tone =
+    !delta || delta.direction === "flat" || !good
+      ? "text-ink-500"
+      : delta.direction === good
+        ? "text-success-700"
+        : "text-danger-700";
+  return (
+    <div className="card p-4 sm:p-5">
+      <p className="text-sm text-ink-500">{label}</p>
+      <p className="tabular mt-1 text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">{value}</p>
+      <p className="mt-1.5 text-xs text-ink-400">
+        {delta ? (
+          <>
+            <span className={cn("whitespace-nowrap font-medium", tone)}>
+              {delta.direction !== "flat" && <Arrow size={12} className="mb-0.5 mr-0.5 inline" aria-label={delta.direction === "up" ? "Up" : "Down"} />}
+              {delta.text}
+            </span>{" "}
+            vs previous {periodLabels[period]}
+          </>
+        ) : (
+          "No earlier data to compare"
+        )}
+      </p>
+    </div>
+  );
+}
 
-type SLOStatus = {
-  slo_id: string;
-  name: string;
-  agent_name: string | null;
-  objective: number;
-  status: string;
-  meets_objective: boolean;
-  success_rate: number | null;
-  latency_p95_ms: number;
-  burn_rate: number | null;
-};
-
-type BudgetStatus = {
-  budget_id: string;
-  name: string;
-  agent_name: string | null;
-  period: string;
-  limit_usd: number;
-  spend_usd: number;
-  remaining_usd: number;
-  utilization: number;
-  alert_threshold: number;
-  hard_stop: boolean;
-  status: string;
-};
+function Legend({ items }: { items: [string, string][] }) {
+  return (
+    <div className="flex gap-4 text-xs text-ink-500">
+      {items.map(([label, color]) => (
+        <span key={label} className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm" style={{ background: color }} />
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export default function Dashboard() {
-  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("period");
+  const period: Period = requested && requested in periodLabels ? (requested as Period) : "24h";
 
-  const { data, isLoading, refetch, isFetching } = useQuery<Summary>({
-    queryKey: ["summary"],
-    queryFn: () => api("/analytics/summary"),
+  const { data, error } = useQuery<Overview>({
+    queryKey: ["overview", period],
+    queryFn: () => api(`/analytics/overview?window=${period}`),
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
   });
-  const { data: tracePage } = useQuery<{ items: Trace[]; total: number }>({
-    queryKey: ["traces", "recent"],
-    queryFn: () => api("/traces?limit=6"),
-  });
-  const { data: slos } = useQuery<SLOStatus[]>({
+  const { data: slos = [] } = useQuery<SLOStatus[]>({
     queryKey: ["slo-status"],
     queryFn: () => apiList("/slos/status"),
   });
-  const { data: budgets } = useQuery<BudgetStatus[]>({
+  const { data: budgets = [] } = useQuery<BudgetStatus[]>({
     queryKey: ["budget-status"],
     queryFn: () => apiList("/budgets/status"),
   });
 
-  if (isLoading || !data) return <PageSkeleton />;
+  const header = (
+    <PageHeader
+      eyebrow="Overview"
+      title="Reliability overview"
+      description="What needs attention, and how your agents are doing."
+      actions={
+        <Segmented
+          label="Period"
+          value={period}
+          onChange={(value) => setParams({ period: value }, { replace: true })}
+          options={[
+            { value: "24h", label: "24 hours" },
+            { value: "7d", label: "7 days" },
+            { value: "30d", label: "30 days" },
+          ]}
+        />
+      }
+    />
+  );
 
-  const totalCalls = data.model_usage.reduce((sum, item) => sum + item.calls, 0);
+  if (error && !data) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <p role="alert" className="rounded-xl border border-danger-100 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+          The overview could not be loaded: {error.message}
+        </p>
+      </div>
+    );
+  }
+  if (!data) return <PageSkeleton />;
+
+  const { current, previous } = data;
+  const items = attentionItems(data, slos, budgets, period);
+  const series = data.series.map((bucket) => ({
+    ...bucket,
+    label: new Date(bucket.start).toLocaleString(
+      undefined,
+      period === "24h" ? { hour: "2-digit", minute: "2-digit" } : { month: "short", day: "numeric" },
+    ),
+  }));
+  const topSpend = Math.max(...data.models.map((model) => model.cost_usd), 0);
   const failures = Object.entries(data.failure_counts);
-  const atRisk = (slos ?? []).filter((s) => !s.meets_objective).length;
-  const overBudget = (budgets ?? []).filter((b) => b.utilization >= 1).length;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Control plane"
-        title="Reliability overview"
-        description="Live telemetry, quality and spend across every agent in this workspace."
-        actions={
-          <>
-            <Button variant="secondary" onClick={() => refetch()}>
-              <RefreshCw size={14} className={isFetching ? "animate-spin" : undefined} />
-              Refresh
-            </Button>
-            <Link to="/traces" className={buttonClass("primary")}>
-              <Activity size={14} /> Explore traces
-            </Link>
-          </>
-        }
-      />
+      {header}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          index={0}
-          label="Traces"
-          value={fmtNumber(data.total_traces)}
+      <section aria-labelledby="attention-title" className="card overflow-hidden">
+        <div className="flex items-center gap-3 px-5 py-5 sm:px-6">
+          {items.length > 0 ? (
+            <TriangleAlert size={22} className="shrink-0 text-danger-600" aria-hidden />
+          ) : (
+            <CircleCheck size={22} className="shrink-0 text-success-600" aria-hidden />
+          )}
+          <h2 id="attention-title" className="text-xl font-semibold tracking-tight text-ink-900">
+            {items.length > 0
+              ? `${items.length} ${items.length === 1 ? "thing needs" : "things need"} attention`
+              : current.traces > 0
+                ? `Nothing needs attention in the last ${periodLabels[period]}`
+                : `No runs in the last ${periodLabels[period]}`}
+          </h2>
+        </div>
+        {items.length > 0 && (
+          <ul className="border-t border-line">
+            {items.slice(0, MAX_ITEMS).map((item) => (
+              <li key={item.id} className="border-b border-line/70 last:border-b-0">
+                <Link
+                  to={item.to}
+                  className="focus-ring group flex flex-col gap-2 px-5 py-3.5 transition-colors hover:bg-surface-subtle sm:flex-row sm:items-center sm:gap-4 sm:px-6"
+                >
+                  <span
+                    className={cn("hidden h-2 w-2 shrink-0 rounded-full sm:block", item.tone === "danger" ? "bg-danger-500" : "bg-warning-500")}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-ink-900">{item.title}</span>
+                    <span className="mt-0.5 block text-sm text-ink-500">{item.detail}</span>
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-accent-700">
+                    {item.action}
+                    <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="border-t border-line px-5 py-3 text-xs text-ink-400 sm:px-6">
+          Shows missed objectives, budgets near their limit, and agents with {fmtPct(FAILURE_ALERT, 0)} or more failed runs.
+        </p>
+        {items.length > MAX_ITEMS && (
+          <Link to="/failures" className="focus-ring block border-t border-line px-6 py-3 text-sm font-medium text-accent-700">
+            See {items.length - MAX_ITEMS} more in Failures and Governance
+          </Link>
+        )}
+      </section>
+
+      {current.traces === 0 ? (
+        <EmptyState
           icon={Activity}
-          hint="Recorded in this workspace"
+          title="No agent runs in this period"
+          description="Choose a longer period, or send runs with the Python SDK, REST or OpenTelemetry."
+          action={
+            <Link to="/traces" className={buttonClass("secondary", "sm")}>
+              Open traces
+            </Link>
+          }
         />
-        <StatCard
-          index={1}
-          label="Success rate"
-          value={fmtPct(data.success_rate)}
-          icon={CircleCheck}
-          tone="success"
-          hint="Completed traces vs. total"
-        />
-        <StatCard
-          index={2}
-          label="Avg. latency"
-          value={fmtMs(data.avg_latency_ms)}
-          icon={Timer}
-          hint="Mean end-to-end trace latency"
-        />
-        <StatCard
-          index={3}
-          label="Total spend"
-          value={fmtMoney(data.total_cost_usd, 4)}
-          icon={DollarSign}
-          tone="warning"
-          hint={`${fmtNumber(data.total_tokens)} tokens processed`}
-        />
-      </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            <Metric label="Success rate" value={fmtPct(current.success_rate)} delta={change(current.success_rate, previous.success_rate, "points")} good="up" period={period} />
+            <Metric label="P95 duration" value={fmtMs(current.latency_p95_ms)} delta={change(current.latency_p95_ms, previous.latency_p95_ms, "percent")} good="down" period={period} />
+            <Metric label="Runs" value={fmtNumber(current.traces)} delta={change(current.traces, previous.traces, "percent")} period={period} />
+            <Metric label="Spend" value={fmtMoney(current.cost_usd, 2)} delta={change(current.cost_usd, previous.cost_usd, "percent")} period={period} />
+          </div>
 
-      <div className="grid gap-5 xl:grid-cols-12">
-        <div className="space-y-5 xl:col-span-8">
-          <Card>
-            <CardHeader
-              title="Model usage"
-              description="Calls routed per model in the current window"
-              action={<Badge tone="neutral">{fmtNumber(totalCalls)} calls</Badge>}
-            />
-            <div className="h-[268px] px-2 pb-3 pt-4">
-              {data.model_usage.length === 0 ? (
-                <EmptyState
-                  icon={BarChart3}
-                  title="No model calls yet"
-                  description="Ingest traces with LLM spans to see routing volume per model."
-                  className="h-full border-0 bg-transparent py-6"
-                />
-              ) : (
+          <div className="grid gap-5 xl:grid-cols-2">
+            <Card>
+              <CardHeader
+                title="Runs over time"
+                description={data.bucket_hours === 24 ? "Per day" : `Per ${data.bucket_hours === 1 ? "hour" : `${data.bucket_hours} hours`}`}
+                action={<Legend items={[["Completed", COMPLETED], ["Failed", FAILED]]} />}
+              />
+              <div
+                role="img"
+                aria-label={`${current.completed} completed and ${current.failed} failed runs in the last ${periodLabels[period]}`}
+                className="h-60 px-2 pb-3 pt-4"
+              >
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={data.model_usage}
-                    layout="vertical"
-                    margin={{ left: 4, right: 20, top: 4, bottom: 4 }}
-                    barCategoryGap={12}
-                  >
-                    <defs>
-                      <linearGradient id="modelBar" x1="0" y1="0" x2="1" y2="0">
-                        <stop offset="0%" stopColor="#8580ff" />
-                        <stop offset="100%" stopColor="#5a45e8" />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid horizontal={false} stroke="#eef0f6" />
-                    <XAxis
-                      type="number"
-                      allowDecimals={false}
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 10, fill: "#8b97ad" }}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="model"
-                      width={176}
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 11, fill: "#5d6b85" }}
-                    />
+                  <BarChart data={series} margin={{ left: 0, right: 28, top: 4, bottom: 0 }} barCategoryGap="20%">
+                    <CartesianGrid vertical={false} stroke="#eef0f6" />
+                    <XAxis dataKey="label" minTickGap={36} {...axis} />
+                    <YAxis allowDecimals={false} width={36} {...axis} />
                     <Tooltip content={<ChartTooltip />} cursor={{ fill: "#f6f7fb" }} />
-                    <Bar dataKey="calls" name="Calls" fill="url(#modelBar)" radius={[0, 6, 6, 0]} barSize={16} />
+                    <Bar dataKey="completed" name="Completed" stackId="runs" fill={COMPLETED} maxBarSize={22} stroke="#fff" />
+                    <Bar dataKey="failed" name="Failed" stackId="runs" fill={FAILED} maxBarSize={22} stroke="#fff" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
-              )}
-            </div>
-          </Card>
+              </div>
+            </Card>
 
-          <Card>
-            <CardHeader
-              title="Latency distribution"
-              description="Trace count by latency bucket"
-              action={<Badge tone="accent">avg {fmtMs(data.avg_latency_ms)}</Badge>}
-            />
-            <div className="h-[236px] px-2 pb-3 pt-4">
-              {data.latency_histogram.length === 0 ? (
-                <EmptyState
-                  icon={Timer}
-                  title="No latency samples"
-                  description="Latency buckets appear once spans are finalized."
-                  className="h-full border-0 bg-transparent py-6"
-                />
-              ) : (
+            <Card>
+              <CardHeader title="P95 duration over time" description="95% of runs finished faster than this. Gaps mean no finished run." />
+              <div
+                role="img"
+                aria-label={`P95 run duration is ${fmtMs(current.latency_p95_ms)} over the last ${periodLabels[period]}`}
+                className="h-60 px-2 pb-3 pt-4"
+              >
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={data.latency_histogram} margin={{ left: 0, right: 16, top: 4, bottom: 4 }}>
-                    <defs>
-                      <linearGradient id="latencyFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#6c5cf7" stopOpacity={0.26} />
-                        <stop offset="100%" stopColor="#6c5cf7" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
+                  <LineChart data={series} margin={{ left: 0, right: 28, top: 4, bottom: 0 }}>
                     <CartesianGrid vertical={false} stroke="#eef0f6" />
-                    <XAxis
-                      dataKey="bucket"
-                      axisLine={false}
-                      tickLine={false}
-                      angle={-22}
-                      textAnchor="end"
-                      height={48}
-                      tickMargin={6}
-                      tick={{ fontSize: 9, fill: "#8b97ad" }}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      axisLine={false}
-                      tickLine={false}
-                      width={32}
-                      tick={{ fontSize: 10, fill: "#8b97ad" }}
-                    />
-                    <Tooltip content={<ChartTooltip />} />
-                    <Area
-                      type="monotone"
-                      dataKey="count"
-                      name="Traces"
-                      stroke="#6c5cf7"
-                      strokeWidth={2}
-                      fill="url(#latencyFill)"
-                    />
-                  </AreaChart>
+                    <XAxis dataKey="label" minTickGap={36} {...axis} />
+                    <YAxis width={56} tickFormatter={(value: number) => (value >= 1000 ? `${value / 1000} s` : `${value} ms`)} {...axis} />
+                    <Tooltip content={<ChartTooltip format={fmtMs} />} />
+                    <Line type="linear" dataKey="latency_p95_ms" name="P95 duration" stroke={COMPLETED} strokeWidth={2} dot={{ r: 2.5, fill: COMPLETED, strokeWidth: 0 }} activeDot={{ r: 5 }} />
+                  </LineChart>
                 </ResponsiveContainer>
-              )}
-            </div>
-          </Card>
-        </div>
-
-        <div className="space-y-5 xl:col-span-4">
-          <Card className="p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-ink-800">Service objectives</h2>
-                <p className="mt-0.5 text-xs text-ink-400">
-                  {(slos ?? []).length} tracked · {atRisk} at risk
-                </p>
               </div>
-              <Link to="/governance" className="text-[11px] font-medium text-accent-600 hover:text-accent-700">
-                View all
-              </Link>
-            </div>
-            <div className="mt-4 space-y-4">
-              {(slos ?? []).slice(0, 3).map((slo) => (
-                <div key={slo.slo_id} className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-xs font-medium text-ink-700">{slo.name}</p>
-                    <StatusBadge status={slo.status} />
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-ink-400">
-                    <span className="truncate">{slo.agent_name ?? "All agents"}</span>
-                    <span className="tabular">{fmtPct(slo.success_rate)} success</span>
-                  </div>
-                  <ProgressBar
-                    value={(slo.success_rate ?? 0) * 100}
-                    tone={slo.meets_objective ? "success" : "danger"}
-                  />
-                </div>
-              ))}
-              {(slos ?? []).length === 0 && (
-                <div className="flex items-center gap-2 rounded-lg bg-ink-50 px-3 py-2.5 text-[11px] text-ink-400">
-                  <ShieldCheck size={14} className="text-ink-300" /> No service objectives configured.
-                </div>
-              )}
-            </div>
-          </Card>
+            </Card>
+          </div>
 
-          <Card className="p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-ink-800">Budgets</h2>
-                <p className="mt-0.5 text-xs text-ink-400">
-                  {(budgets ?? []).length} active · {overBudget} exceeded
-                </p>
+          <div className="grid gap-5 xl:grid-cols-3">
+            <Card className="p-5">
+              <h2 className="text-sm font-semibold text-ink-800">Spend by model</h2>
+              {data.models.length === 0 && <p className="mt-3 text-sm text-ink-400">No model calls in this period.</p>}
+              <ul className="mt-4 space-y-3.5">
+                {data.models.slice(0, 5).map((model) => (
+                  <li key={model.model}>
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="truncate text-ink-700">{model.model}</span>
+                      <span className="tabular shrink-0 font-medium text-ink-900">{fmtMoney(model.cost_usd, 2)}</span>
+                    </div>
+                    <ProgressBar className="mt-1.5" value={topSpend ? (model.cost_usd / topSpend) * 100 : 0} />
+                    <p className="tabular mt-1 text-xs text-ink-400">{fmtNumber(model.calls)} calls</p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+
+            <Card className="p-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-sm font-semibold text-ink-800">Failures by type</h2>
+                <Link to="/failures" className="text-sm font-medium text-accent-700 hover:text-accent-800">
+                  View all
+                </Link>
               </div>
-              <Link to="/governance" className="text-[11px] font-medium text-accent-600 hover:text-accent-700">
-                View all
-              </Link>
-            </div>
-            <div className="mt-4 space-y-4">
-              {(budgets ?? []).slice(0, 3).map((budget) => {
-                const tone = budget.utilization >= 1 ? "danger" : budget.utilization >= budget.alert_threshold ? "warning" : "success";
-                return (
-                  <div key={budget.budget_id} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-xs font-medium text-ink-700">{budget.name}</p>
-                      <span className="tabular text-[11px] font-medium text-ink-500">
-                        {fmtPct(budget.utilization, 0)}
+              {failures.length === 0 && (
+                <p className="mt-3 text-sm text-ink-400">None recorded in this period. Run detection from the Failures page.</p>
+              )}
+              <ul className="mt-3 divide-y divide-line/70">
+                {failures.map(([type, count]) => (
+                  <li key={type} className="flex items-center justify-between py-2.5 text-sm">
+                    <span className="text-ink-700">{humanize(type)}</span>
+                    <span className="tabular font-medium text-ink-900">{fmtNumber(count)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+
+            <Card className="p-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-sm font-semibold text-ink-800">Objectives and budgets</h2>
+                <Link to="/governance" className="text-sm font-medium text-accent-700 hover:text-accent-800">
+                  View all
+                </Link>
+              </div>
+              {slos.length + budgets.length === 0 && (
+                <p className="mt-3 text-sm text-ink-400">None yet. Set a target success rate or a spending limit in Governance.</p>
+              )}
+              <ul className="mt-4 space-y-3.5">
+                {slos.slice(0, 3).map((slo) => (
+                  <li key={slo.slo_id}>
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="truncate text-ink-700">{slo.name}</span>
+                      <span className="tabular shrink-0 font-medium text-ink-900">
+                        {fmtPct(slo.success_rate)} / {fmtPct(slo.objective)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-ink-400">
-                      <span className="truncate capitalize">{budget.period}</span>
-                      <span className="tabular">
+                    <ProgressBar className="mt-1.5" value={(slo.success_rate ?? 0) * 100} tone={slo.meets_objective ? "success" : "danger"} />
+                  </li>
+                ))}
+                {budgets.slice(0, 3).map((budget) => (
+                  <li key={budget.budget_id}>
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="truncate text-ink-700">{budget.name}</span>
+                      <span className="tabular shrink-0 font-medium text-ink-900">
                         {fmtMoney(budget.spend_usd, 2)} / {fmtMoney(budget.limit_usd, 2)}
                       </span>
                     </div>
-                    <ProgressBar value={budget.utilization * 100} tone={tone} />
-                  </div>
-                );
-              })}
-              {(budgets ?? []).length === 0 && (
-                <div className="flex items-center gap-2 rounded-lg bg-ink-50 px-3 py-2.5 text-[11px] text-ink-400">
-                  <Wallet size={14} className="text-ink-300" /> No budgets configured.
-                </div>
-              )}
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <h2 className="text-sm font-semibold text-ink-800">Failure signals</h2>
-            <p className="mt-0.5 text-xs text-ink-400">Detected in the current window</p>
-            <div className="mt-4 space-y-2">
-              {failures.map(([type, count]) => (
-                <div
-                  key={type}
-                  className="flex items-center justify-between rounded-lg border border-line/70 px-3 py-2"
-                >
-                  <span className="flex items-center gap-2 text-xs text-ink-600">
-                    <TriangleAlert size={13} className="text-warning-500" />
-                    <span className="capitalize">{type.replace(/_/g, " ")}</span>
-                  </span>
-                  <span className="tabular text-xs font-semibold text-ink-800">{count}</span>
-                </div>
-              ))}
-              {failures.length === 0 && (
-                <div className="flex items-center gap-2 rounded-lg bg-success-50 px-3 py-2.5 text-[11px] text-success-700">
-                  <CircleCheck size={14} /> No failures detected.
-                </div>
-              )}
-            </div>
-          </Card>
-        </div>
-      </div>
-
-      <Card className="overflow-hidden">
-        <CardHeader
-          title="Recent traces"
-          description="Latest activity across your agents"
-          action={
-            <Link to="/traces" className="text-[11px] font-medium text-accent-600 hover:text-accent-700">
-              View all
-            </Link>
-          }
-          className="pb-4"
-        />
-        <Table>
-          <thead>
-            <tr>
-              <Th>Agent</Th>
-              <Th>Status</Th>
-              <Th>Started</Th>
-              <Th className="text-right">Duration</Th>
-              <Th className="text-right">Tokens</Th>
-              <Th className="text-right">Cost</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody>
-            {(tracePage?.items ?? []).map((trace) => (
-              <tr
-                key={trace.id}
-                onClick={() => navigate(`/traces?trace=${trace.id}`)}
-                className="cursor-pointer transition-colors hover:bg-surface-subtle/70"
-              >
-                <Td>
-                  <div className="flex items-center gap-2.5">
-                    <span className="grid h-7 w-7 place-items-center rounded-lg bg-accent-50 text-[10px] font-bold text-accent-600">
-                      {trace.agent_name.slice(0, 2).toUpperCase()}
-                    </span>
-                    <span className="font-medium text-ink-800">{trace.agent_name}</span>
-                  </div>
-                </Td>
-                <Td>
-                  <StatusBadge status={trace.status} />
-                </Td>
-                <Td className="text-xs text-ink-400">{relTime(trace.started_at)}</Td>
-                <Td className="tabular text-right text-xs">{fmtMs(durationMs(trace.started_at, trace.ended_at))}</Td>
-                <Td className="tabular text-right text-xs">{fmtNumber(trace.total_tokens)}</Td>
-                <Td className="tabular text-right text-xs">{fmtMoney(trace.total_cost_usd, 4)}</Td>
-                <Td className="w-10">
-                  <ArrowUpRight size={14} className="text-ink-300" />
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-        {(tracePage?.items ?? []).length === 0 && (
-          <div className="px-5 pb-5">
-            <EmptyState
-              icon={Activity}
-              title="No traces yet"
-              description="Send telemetry through the ingest API or create a demo trace."
-              action={
-                <Link to="/traces" className={buttonClass("secondary", "sm")}>
-                  Open traces
-                </Link>
-              }
-            />
+                    <ProgressBar
+                      className="mt-1.5"
+                      value={budget.utilization * 100}
+                      tone={budget.utilization >= 1 ? "danger" : budget.utilization >= budget.alert_threshold ? "warning" : "success"}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </Card>
           </div>
-        )}
-      </Card>
+        </>
+      )}
     </div>
   );
 }

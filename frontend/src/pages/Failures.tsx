@@ -92,7 +92,7 @@ export default function Failures() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard index={0} label="Detected" value={failures.length} icon={AlertTriangle} tone="warning" hint="All severities" />
         <StatCard index={1} label="Critical" value={count("critical")} icon={AlertTriangle} tone="danger" hint="Immediate attention" />
         <StatCard index={2} label="High" value={count("high")} icon={AlertTriangle} tone="danger" hint="User-impacting" />
@@ -112,7 +112,7 @@ export default function Failures() {
               { value: "low", label: "Low", count: count("low") },
             ]}
           />
-          <p className="text-xs text-ink-300 sm:ml-auto">
+          <p className="text-xs text-ink-400 sm:ml-auto">
             {filtered.length} of {failures.length} findings
           </p>
         </div>
@@ -146,13 +146,13 @@ export default function Failures() {
                   {failure.trace_id ? (
                     <Link
                       to={`/traces?trace=${failure.trace_id}`}
-                      className="inline-flex items-center gap-1 font-mono text-[11px] text-accent-600 hover:text-accent-700"
+                      className="inline-flex items-center gap-1 font-mono text-xs text-accent-600 hover:text-accent-700"
                     >
                       {shortId(failure.trace_id)}
                       <ArrowUpRight size={11} />
                     </Link>
                   ) : (
-                    <span className="text-xs text-ink-300">—</span>
+                    <span className="text-xs text-ink-400">—</span>
                   )}
                 </Td>
                 <Td className="text-xs text-ink-400">{fmtDate(failure.detected_at)}</Td>

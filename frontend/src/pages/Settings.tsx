@@ -481,17 +481,17 @@ export default function Settings() {
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="p-5">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-300">Tenant</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">Tenant</p>
           <p className="mt-2 text-sm font-semibold text-ink-900">{me?.tenant_name ?? "—"}</p>
-          <p className="mt-0.5 font-mono text-[11px] text-ink-400">{me?.tenant_slug}</p>
+          <p className="mt-0.5 font-mono text-xs text-ink-400">{me?.tenant_slug}</p>
         </Card>
         <Card className="p-5">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-300">Project</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">Project</p>
           <p className="mt-2 text-sm font-semibold text-ink-900">{me?.project_name ?? "All projects"}</p>
-          <p className="mt-0.5 font-mono text-[11px] text-ink-400">{me?.project_slug ?? "—"}</p>
+          <p className="mt-0.5 font-mono text-xs text-ink-400">{me?.project_slug ?? "—"}</p>
         </Card>
         <Card className="p-5">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-300">Session</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">Session</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {(me?.scopes ?? []).map((scope) => (
               <Badge key={scope} tone={scope === "admin" ? "accent" : "neutral"}>
@@ -499,7 +499,7 @@ export default function Settings() {
               </Badge>
             ))}
           </div>
-          <p className="mt-2 text-[11px] text-ink-400">
+          <p className="mt-2 text-xs text-ink-400">
             {me?.is_bootstrap ? "Bootstrap key" : "Issued API key"} ·{" "}
             {me?.auth_required ? "auth enforced" : "auth optional in this environment"}
           </p>
@@ -587,7 +587,7 @@ export default function Settings() {
                         </span>
                         <span className="min-w-0">
                           <span className="block font-mono text-xs font-semibold text-ink-800">{scope}</span>
-                          <span className="block text-[10px] text-ink-400">{scopeHelp[scope]}</span>
+                          <span className="block text-xs text-ink-400">{scopeHelp[scope]}</span>
                         </span>
                       </button>
                     );
@@ -621,7 +621,7 @@ export default function Settings() {
                 <Plus size={14} />
                 Create key
               </Button>
-              <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-ink-300">
+              <p className="flex items-start gap-1.5 text-xs leading-relaxed text-ink-400">
                 <ShieldCheck size={12} className="mt-0.5 shrink-0" />
                 Admin keys can manage other keys. Prefer separate ingest and read keys per service.
               </p>
@@ -671,7 +671,7 @@ export default function Settings() {
                             <div className="flex items-center gap-2">
                               <div className="min-w-0">
                                 <p className="truncate text-xs font-semibold text-ink-800">{key.name}</p>
-                                <p className="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-ink-400">
+                                <p className="mt-0.5 flex items-center gap-1 font-mono text-xs text-ink-400">
                                   {key.key_prefix}…
                                   <CopyButton value={key.key_prefix} />
                                 </p>
@@ -692,12 +692,12 @@ export default function Settings() {
                             <StatusBadge status={key.status} />
                           </Td>
                           <Td>
-                            <span className="text-[11px] text-ink-400">
+                            <span className="text-xs text-ink-400">
                               {key.last_used_at ? fmtDate(key.last_used_at) : "Never"}
                             </span>
                           </Td>
                           <Td>
-                            <span className="text-[11px] text-ink-400">{fmtDate(key.created_at)}</span>
+                            <span className="text-xs text-ink-400">{fmtDate(key.created_at)}</span>
                           </Td>
                           <Td>
                             <div className="flex items-center justify-end gap-1">
@@ -779,7 +779,7 @@ export default function Settings() {
               </div>
             ) : (
               <>
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                   {RETENTION_FIELDS.map(({ key, label, hint }) => {
                     const globalValue = retention.data?.global_policy[key];
                     const effectiveValue = retention.data?.effective[key];
@@ -811,7 +811,7 @@ export default function Settings() {
                             {retentionValue(effectiveValue)}
                           </p>
                         )}
-                        <p className="mt-1 text-[10px] text-ink-400">
+                        <p className="mt-1 text-xs text-ink-400">
                           {hint} · global {retentionValue(globalValue)}
                           {isAdmin && ` · effective ${retentionValue(effectiveValue)}`}
                         </p>
@@ -842,12 +842,12 @@ export default function Settings() {
                       </span>
                       <div>
                         <p className="text-xs font-semibold text-ink-800">Legal hold</p>
-                        <p className="mt-0.5 text-[11px] text-ink-400">
+                        <p className="mt-0.5 text-xs text-ink-400">
                           Blocks all deletion for this tenant until released. Use for litigation,
                           audits or an active investigation.
                         </p>
                         {retention.data.legal_hold && (
-                          <p className="mt-1.5 text-[11px] text-danger-700">
+                          <p className="mt-1.5 text-xs text-danger-700">
                             {retention.data.legal_hold_reason ?? "No reason recorded"} · set{" "}
                             {retention.data.legal_hold_set_at
                               ? fmtDate(retention.data.legal_hold_set_at)
@@ -992,7 +992,7 @@ export default function Settings() {
                       <p className="truncate text-sm font-semibold text-ink-800">
                         {archiveTrace.trace.agent_name}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-ink-500">
+                      <p className="mt-0.5 text-xs text-ink-500">
                         {archiveTrace.trace.status} · started{" "}
                         {fmtDate(archiveTrace.trace.started_at)} ·{" "}
                         {archiveTrace.spans.length} span
@@ -1001,7 +1001,7 @@ export default function Settings() {
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge tone="accent">Cold storage</Badge>
-                      <span className="text-[11px] text-ink-400">
+                      <span className="text-xs text-ink-400">
                         {fmtBytes(archiveTrace.archive.size_bytes)}
                       </span>
                     </div>
@@ -1014,7 +1014,7 @@ export default function Settings() {
                       ["Archived", fmtDate(archiveTrace.archive.created_at)],
                     ].map(([label, value]) => (
                       <div key={label} className="rounded-lg bg-ink-50 px-3 py-2">
-                        <p className="text-[10px] uppercase tracking-wider text-ink-300">
+                        <p className="text-xs uppercase tracking-wider text-ink-400">
                           {label}
                         </p>
                         <p className="mt-0.5 text-xs font-medium text-ink-700">{value}</p>
@@ -1026,10 +1026,10 @@ export default function Settings() {
                       {archiveTrace.spans.slice(0, 8).map((span) => (
                         <div
                           key={span.id}
-                          className="flex items-center justify-between gap-3 border-b border-line/60 pb-1 text-[11px] last:border-0"
+                          className="flex items-center justify-between gap-3 border-b border-line/60 pb-1 text-xs last:border-0"
                         >
                           <span className="truncate text-ink-600">
-                            <span className="font-mono text-[10px] text-ink-300">
+                            <span className="font-mono text-xs text-ink-400">
                               {span.kind}
                             </span>{" "}
                             {span.name}
@@ -1041,7 +1041,7 @@ export default function Settings() {
                         </div>
                       ))}
                       {archiveTrace.spans.length > 8 && (
-                        <p className="pt-1 text-[10px] text-ink-400">
+                        <p className="pt-1 text-xs text-ink-400">
                           +{archiveTrace.spans.length - 8} more spans in archive{" "}
                           {archiveTrace.archive.id.slice(0, 8)}
                         </p>
@@ -1086,24 +1086,24 @@ export default function Settings() {
                   {(archives.data?.items ?? []).map((item) => (
                     <tr key={item.id} className="transition-colors hover:bg-ink-50/60">
                       <Td>
-                        <span className="text-[11px] text-ink-400">{fmtDate(item.created_at)}</span>
+                        <span className="text-xs text-ink-400">{fmtDate(item.created_at)}</span>
                       </Td>
                       <Td>
-                        <span className="text-[11px] text-ink-500">
+                        <span className="text-xs text-ink-500">
                           {item.window_started_at ? fmtDate(item.window_started_at) : "—"} →{" "}
                           {item.window_ended_at ? fmtDate(item.window_ended_at) : "—"}
                         </span>
                       </Td>
                       <Td>
-                        <span className="text-[11px] text-ink-500">
+                        <span className="text-xs text-ink-500">
                           {item.trace_count} traces · {item.span_count} spans
                         </span>
                       </Td>
                       <Td>
-                        <span className="text-[11px] text-ink-500">{fmtBytes(item.size_bytes)}</span>
+                        <span className="text-xs text-ink-500">{fmtBytes(item.size_bytes)}</span>
                       </Td>
                       <Td>
-                        <code className="font-mono text-[10px] text-ink-400">
+                        <code className="font-mono text-xs text-ink-400">
                           {item.sha256.slice(0, 12)}…
                         </code>
                       </Td>
@@ -1181,21 +1181,21 @@ export default function Settings() {
                   {audit.data?.items.map((event) => (
                     <tr key={event.id} className="transition-colors hover:bg-ink-50/60">
                       <Td>
-                        <span className="text-[11px] text-ink-400">{fmtDate(event.created_at)}</span>
+                        <span className="text-xs text-ink-400">{fmtDate(event.created_at)}</span>
                       </Td>
                       <Td>
-                        <span className="font-mono text-[11px] font-semibold text-ink-700">
+                        <span className="font-mono text-xs font-semibold text-ink-700">
                           {event.action}
                         </span>
                       </Td>
                       <Td>
-                        <span className="font-mono text-[11px] text-ink-500">{event.actor}</span>
+                        <span className="font-mono text-xs text-ink-500">{event.actor}</span>
                       </Td>
                       <Td>
-                        <span className="text-[11px] text-ink-500">
+                        <span className="text-xs text-ink-500">
                           {event.resource_type}
                           {event.resource_id && (
-                            <span className="ml-1 font-mono text-[10px] text-ink-300">
+                            <span className="ml-1 font-mono text-xs text-ink-400">
                               {event.resource_id.slice(0, 8)}
                             </span>
                           )}

@@ -42,7 +42,7 @@ export default function SignIn() {
             </div>
             <div>
               <p className="text-sm font-bold tracking-[0.16em] text-white">AETHER</p>
-              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+              <p className="text-xs font-medium uppercase tracking-[0.14em] text-white/35">
                 Agent reliability
               </p>
             </div>
@@ -71,7 +71,7 @@ export default function SignIn() {
             </div>
           </div>
 
-          <p className="text-[10px] uppercase tracking-[0.18em] text-white/25">
+          <p className="text-xs uppercase tracking-[0.18em] text-white/25">
             Observability · Evaluation · Governance
           </p>
         </div>
@@ -86,7 +86,7 @@ export default function SignIn() {
             </div>
           </div>
 
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-600">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-600">
             Console access
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink-900">
@@ -104,7 +104,7 @@ export default function SignIn() {
               <div className="relative">
                 <KeyRound
                   size={16}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-300"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400"
                 />
                 <input
                   id="api-key"
@@ -132,12 +132,12 @@ export default function SignIn() {
             </Button>
           </form>
 
-          <div className={cn("mt-6 rounded-xl bg-surface-subtle px-3.5 py-3 text-[11px] leading-relaxed text-ink-400")}>
+          <div className={cn("mt-6 rounded-xl bg-surface-subtle px-3.5 py-3 text-xs leading-relaxed text-ink-400")}>
             Local development can run with <span className="font-mono text-ink-600">AUTH_REQUIRED=false</span>;
             the console then opens without a key. Use the bootstrap key when auth is enabled.
           </div>
 
-          <p className="mt-6 text-center text-[10px] text-ink-300">
+          <p className="mt-6 text-center text-xs text-ink-400">
             Keys are never written to server logs or stored in plaintext server-side.
           </p>
         </div>
