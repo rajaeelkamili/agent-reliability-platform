@@ -163,7 +163,7 @@ async def run_benchmark(
     )
     if (
         _evaluator.kind == "judge" or evaluator_name == "judge"
-    ) and not (version.calibration or {}).get("calibrated"):
+    ) and not evaluators.judge_calibrated(version.calibration):
         run.status = "failed"
         run.config = {
             **run.config,

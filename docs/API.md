@@ -201,12 +201,17 @@ Built-in evaluators:
 | Evaluator | Kind | Required item data | Score |
 |---|---|---|---|
 | `exact_match` | deterministic | `expected.answer` | 1 when normalized strings match |
-| `contains` | reference | `expected.answer` | 1 when the reference is a substring |
+| `contains` | reference | `expected.answer` | 1 when the reference appears as whole words, or as an equal number |
+| `numeric` | deterministic | numeric `expected.answer` | 1 when the last number in the output equals the reference |
 | `token_f1` | reference | `expected.answer` | token-level F1 |
 | `judge` | judge | `expected.answer` | rubric score mapped to 0–1; requires calibration |
 | `groundedness` | grounding | `input.context` or `expected.context` | fraction of output tokens supported by context |
 | `retrieval` | retrieval | `expected.documents`/`expected.relevant_ids` + `input.retrieved`/`metadata.retrieved` | set-based precision, recall, or F1 (default F1) |
 | `safety` | safety | none | 1 when no secret/PII heuristic matches, else 0 |
+
+`contains` is at version 2. Version 1 matched any substring, so `14` passed when `4` was expected.
+Existing runs keep version 1; request it with `evaluator_version: 1` to reproduce an old score, and
+do not compare scores across the two versions.
 
 A run stores the evaluator version, seed, temperature, and dataset hash. Execution fails if the
 dataset changed after the run was created. `metrics` includes `score_mean`, `accuracy`,
@@ -220,6 +225,10 @@ endpoint. Calibration items must provide a candidate (`input.answer`, `input.out
 `input.response`), a reference (`expected.answer`), and a boolean/0-1 label (`expected.label` or
 `metadata.label`). Calibration returns and persists `calibrated`, `agreement`, `precision`,
 `recall`, `f1`, `confusion`, `threshold`, `min_samples`, and sample counts on the evaluator version.
+`JUDGE_MODEL` sets the model that grades. When it is empty, the tested model grades its own answers
+and each result is marked `self_graded: true`. A calibration only counts for the judge model it was
+measured with, so changing `JUDGE_MODEL` requires a new calibration. Run cost covers the tested
+model, not the judge.
 `calibrated` is true only when `scored >= min_samples` and no item errored. The `safety` evaluator
 records only matched categories and counts, never the matched value.
 

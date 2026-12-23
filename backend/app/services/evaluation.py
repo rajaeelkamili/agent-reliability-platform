@@ -339,11 +339,11 @@ async def run_eval(db: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) ->
         run.evaluator_version_id = evaluator_version_id
     if (
         evaluator_kind == "judge" or evaluator_name == "judge"
-    ) and not calibration.get("calibrated"):
+    ) and not evaluators.judge_calibrated(calibration):
         run.status = "failed"
         run.metrics = {
             "error": (
-                "judge evaluator is not calibrated; "
+                "judge evaluator is not calibrated for the current judge model; "
                 "POST /api/v1/evaluations/evaluators/{evaluator_id}/versions/"
                 "{version_id}/calibrate before running it"
             ),
@@ -652,7 +652,7 @@ async def calibrate_version(
             "true_negative": true_negative,
             "false_negative": false_negative,
         },
-        "model": model_id_str,
+        "model": evaluators.judge_model(model_id_str),
         "simulation": simulation,
         "calibrated_at": datetime.now(UTC).isoformat(),
     }

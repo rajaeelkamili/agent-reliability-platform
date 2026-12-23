@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import uuid
+from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.pagination import PageParams, fetch_page
 from app.models.entities import LLMModel
 from app.schemas.models import LLMModelCreate
@@ -79,8 +81,60 @@ DEFAULT_MODELS = [
     },
 ]
 
+# Usable on Groq's free plan within its rate limits. Prices are Groq's paid list
+# prices (checked 2026-12-23), so cost comparisons stay meaningful.
+GROQ_MODELS = [
+    {
+        "name": "GPT-OSS 120B",
+        "provider": "groq",
+        "model_id": "openai/gpt-oss-120b",
+        "context_window": 131072,
+        "cost_input_per_1k": 0.00033,
+        "cost_output_per_1k": 0.00071,
+        "tags": ["open", "flagship"],
+    },
+    {
+        "name": "GPT-OSS 20B",
+        "provider": "groq",
+        "model_id": "openai/gpt-oss-20b",
+        "context_window": 131072,
+        "cost_input_per_1k": 0.00017,
+        "cost_output_per_1k": 0.00036,
+        "tags": ["open", "cheap", "fast"],
+    },
+]
+
+
+def uses_groq() -> bool:
+    host = urlsplit(settings.openai_base_url or "").hostname or ""
+    return host == "groq.com" or host.endswith(".groq.com")
+
+
+async def _set_active(
+    db: AsyncSession, tenant_id: uuid.UUID, presets: list[dict], active: bool
+) -> None:
+    keys = [(preset["provider"], preset["model_id"]) for preset in presets]
+    await db.execute(
+        update(LLMModel)
+        .where(
+            LLMModel.tenant_id == tenant_id,
+            LLMModel.active.is_(not active),
+            tuple_(LLMModel.provider, LLMModel.model_id).in_(keys),
+        )
+        .values(active=active)
+    )
+
 
 async def seed_models(db: AsyncSession, tenant_id: uuid.UUID) -> None:
+    """Add the built-in models of the configured provider and hide the other preset.
+
+    Only built-in rows change, so models added by the tenant keep their state.
+    """
+    wanted, other = (
+        (GROQ_MODELS, DEFAULT_MODELS) if uses_groq() else (DEFAULT_MODELS, GROQ_MODELS)
+    )
+    await _set_active(db, tenant_id, other, False)
+    await _set_active(db, tenant_id, wanted, True)
     existing = set(
         (
             await db.execute(
@@ -90,7 +144,7 @@ async def seed_models(db: AsyncSession, tenant_id: uuid.UUID) -> None:
         .scalars()
         .all()
     )
-    for model in DEFAULT_MODELS:
+    for model in wanted:
         if model["model_id"] in existing:
             continue
         db.add(LLMModel(tenant_id=tenant_id, **model))

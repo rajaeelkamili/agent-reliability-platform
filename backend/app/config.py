@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +25,15 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
     openai_base_url: str | None = None
     default_llm_model: str = "gpt-4o-mini"
+    # Grades `judge` evaluations. Empty => the tested model grades itself.
+    judge_model: str | None = None
+    # The client waits and retries on 429, which free tiers return often.
+    llm_max_retries: int = 6
+
+    @field_validator("judge_model", mode="before")
+    @classmethod
+    def _blank_judge_model_is_unset(cls, value: str | None) -> str | None:
+        return value or None
 
     # Observability
     otel_service_name: str = "aether-backend"

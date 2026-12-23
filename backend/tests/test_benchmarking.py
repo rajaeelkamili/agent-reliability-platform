@@ -60,7 +60,7 @@ def test_benchmark_reports_trials_percentiles_and_confidence(client):
     assert 0.0 <= result["score_ci95_low"] <= result["score_ci95_high"] <= 1.0
     assert result["details"]["dataset_hash"] == run["dataset_hash"]
     assert result["details"]["provider_mode"] == "simulation"
-    assert result["details"]["evaluator_version"] == 1
+    assert result["details"]["evaluator_version"] == 2
 
 
 def test_benchmark_rerun_is_reproducible(client):

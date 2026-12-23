@@ -98,7 +98,8 @@ type Calibration = {
 };
 
 const evaluators = [
-  { value: "contains", label: "contains — reference substring" },
+  { value: "contains", label: "contains — reference as whole words" },
+  { value: "numeric", label: "numeric — last number equals reference" },
   { value: "exact_match", label: "exact_match — normalized equality" },
   { value: "token_f1", label: "token_f1 — token overlap" },
   { value: "judge", label: "judge — calibrated LLM judge" },

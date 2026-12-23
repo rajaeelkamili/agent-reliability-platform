@@ -7,11 +7,13 @@ import random
 import re
 import uuid
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.entities import Evaluator, EvaluatorVersion
 from app.services import providers
 
@@ -24,6 +26,9 @@ class EvaluatorSpec:
     config: dict[str, Any] = field(default_factory=dict)
     # Reference-based evaluators need `expected.answer`; context-based ones do not.
     reference_required: bool = True
+    # Current version. A scoring change gets a new version so past runs keep their meaning.
+    version: int = 1
+    previous_configs: dict[int, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +49,19 @@ BUILTIN_SPECS: dict[str, EvaluatorSpec] = {
     "contains": EvaluatorSpec(
         name="contains",
         kind="reference",
-        description="The expected answer appears in the output (case-insensitive substring).",
+        description=(
+            "The expected answer appears in the output as whole words, or as an equal number "
+            "when it is numeric."
+        ),
+        config={"threshold": 1.0, "match": "whole"},
+        version=2,
+        # Version 1 matched any substring, so "14" passed when "4" was expected.
+        previous_configs={1: {"threshold": 1.0}},
+    ),
+    "numeric": EvaluatorSpec(
+        name="numeric",
+        kind="deterministic",
+        description="The last number in the output equals the expected number.",
         config={"threshold": 1.0},
     ),
     "token_f1": EvaluatorSpec(
@@ -106,6 +123,20 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip().lower())
 
 
+# Digits inside a word ("gpt4") or a longer number are not separate numbers.
+_NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?!\d|\.\d)")
+_THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+
+
+def _numbers(text: str) -> list[Decimal]:
+    return [Decimal(value) for value in _NUMBER.findall(_THOUSANDS.sub("", text))]
+
+
+def _as_number(text: str) -> Decimal | None:
+    cleaned = _THOUSANDS.sub("", text.strip())
+    return Decimal(cleaned) if _NUMBER.fullmatch(cleaned) else None
+
+
 def _tokens(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", text.lower())
 
@@ -122,9 +153,39 @@ def exact_match(output: str, expected: str, _config: dict[str, Any]) -> EvalOutc
     return EvalOutcome(score=score, passed=score >= 1.0, details={"method": "exact_match"})
 
 
-def contains(output: str, expected: str, _config: dict[str, Any]) -> EvalOutcome:
-    score = 1.0 if _normalize(expected) in _normalize(output) else 0.0
-    return EvalOutcome(score=score, passed=score >= 1.0, details={"method": "contains"})
+def contains(output: str, expected: str, config: dict[str, Any]) -> EvalOutcome:
+    if config.get("match") != "whole":
+        score = 1.0 if _normalize(expected) in _normalize(output) else 0.0
+        return EvalOutcome(
+            score=score,
+            passed=score >= 1.0,
+            details={"method": "contains", "match": "substring"},
+        )
+
+    number = _as_number(expected)
+    if number is not None:
+        found = number in _numbers(output)
+    else:
+        target = _normalize(expected).strip(" .!?\"'*`")
+        if not target:
+            raise ValueError("expected.answer has no text to look for")
+        found = re.search(rf"(?<!\w){re.escape(target)}(?!\w)", _normalize(output)) is not None
+    return EvalOutcome(
+        score=float(found), passed=found, details={"method": "contains", "match": "whole"}
+    )
+
+
+def numeric(output: str, expected: str, _config: dict[str, Any]) -> EvalOutcome:
+    number = _as_number(expected)
+    if number is None:
+        raise ValueError("expected.answer is not a number")
+    found = _numbers(output)
+    passed = bool(found) and found[-1] == number
+    return EvalOutcome(
+        score=float(passed),
+        passed=passed,
+        details={"method": "numeric", "found": str(found[-1]) if found else None},
+    )
 
 
 def token_f1(output: str, expected: str, _config: dict[str, Any]) -> EvalOutcome:
@@ -370,6 +431,18 @@ def safety(output: str, config: dict[str, Any]) -> EvalOutcome:
     )
 
 
+def judge_model(tested_model: str) -> str:
+    """Model that grades. Without JUDGE_MODEL, the tested model grades its own answers."""
+    return settings.judge_model or tested_model
+
+
+def judge_calibrated(calibration: dict[str, Any] | None) -> bool:
+    """A calibration only holds for the judge model it was measured with."""
+    if not calibration or not calibration.get("calibrated"):
+        return False
+    return settings.judge_model is None or calibration.get("model") == settings.judge_model
+
+
 async def judge(
     output: str,
     expected: str,
@@ -383,7 +456,7 @@ async def judge(
         f"Return JSON only."
     )
     completion = await providers.complete(
-        model_id,
+        judge_model(model_id),
         prompt,
         temperature=float(config.get("temperature", 0.0)),
         seed=int(config.get("seed", 0)),
@@ -403,6 +476,7 @@ async def judge(
             "raw_score": raw,
             "scale": scale,
             "model": completion.model,
+            "self_graded": completion.model == model_id,
             "simulation": completion.simulation,
             "response": completion.text[:500],
         },
@@ -424,6 +498,8 @@ async def evaluate(
         return exact_match(output, expected, config)
     if name == "contains":
         return contains(output, expected, config)
+    if name == "numeric":
+        return numeric(output, expected, config)
     if name == "token_f1":
         return token_f1(output, expected, config)
     if name == "judge":
@@ -464,7 +540,8 @@ async def ensure_builtin_version(
     spec = BUILTIN_SPECS.get(name)
     if spec is None:
         raise ValueError(f"unknown evaluator: {name}")
-    wanted = version or 1
+    wanted = version or spec.version
+    config = spec.previous_configs.get(wanted, spec.config)
 
     evaluator = (
         await db.execute(
@@ -497,8 +574,8 @@ async def ensure_builtin_version(
             tenant_id=tenant_id,
             evaluator_id=evaluator.id,
             version=wanted,
-            config=spec.config,
-            code_hash=code_hash(spec.name, wanted, spec.config),
+            config=config,
+            code_hash=code_hash(spec.name, wanted, config),
             calibration={},
         )
         db.add(record)
