@@ -3,13 +3,31 @@ __pycache__/
 *.pyc
 .venv/
 .env
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
 
 # Node
 node_modules/
 dist/
+coverage/
+playwright-report/
+test-results/
+blob-report/
 
 # Docker
 *.log
+
+# Local run output
+*.out
+*.err
+demo_out.txt
+
+# Cold telemetry archive written by local runs
+backend/data/
+data/
 
 # IDE
 .vscode/

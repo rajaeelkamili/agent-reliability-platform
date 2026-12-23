@@ -1,45 +1,158 @@
-version: "3.9"
-
 services:
   postgres:
     image: postgres:16
     environment:
-      POSTGRES_USER: arp
-      POSTGRES_PASSWORD: arp
-      POSTGRES_DB: arp
+      POSTGRES_USER: ${POSTGRES_USER:-arp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-arp}
+      POSTGRES_DB: ${POSTGRES_DB:-arp}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-aether_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-aether_app_dev}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U arp"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-arp} -d ${POSTGRES_DB:-arp}"]
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
 
   backend:
     build: ./backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://arp:arp@postgres:5432/arp
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-arp}:${POSTGRES_PASSWORD:-arp}@postgres:5432/${POSTGRES_DB:-arp}
+      DATABASE_APP_URL: postgresql+asyncpg://${POSTGRES_APP_USER:-aether_app}:${POSTGRES_APP_PASSWORD:-aether_app_dev}@postgres:5432/${POSTGRES_DB:-arp}
       REDIS_URL: redis://redis:6379/0
-      CORS_ORIGINS: "*"
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-false}
+      BOOTSTRAP_API_KEY: ${BOOTSTRAP_API_KEY:-dev-admin-key-change-me}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      ASYNC_EXECUTION: ${ASYNC_EXECUTION:-false}
+      ASYNC_INGESTION: ${ASYNC_INGESTION:-false}
+      RETENTION_ENABLED: ${RETENTION_ENABLED:-false}
+      ARCHIVE_ENABLED: ${ARCHIVE_ENABLED:-false}
+      ARCHIVE_BACKEND: ${ARCHIVE_BACKEND:-local}
+      ARCHIVE_DIR: /data/archive
+      ARCHIVE_S3_BUCKET: ${ARCHIVE_S3_BUCKET:-}
+      ARCHIVE_S3_PREFIX: ${ARCHIVE_S3_PREFIX:-}
+      ARCHIVE_S3_ENDPOINT_URL: ${ARCHIVE_S3_ENDPOINT_URL:-}
+      ARCHIVE_S3_REGION: ${ARCHIVE_S3_REGION:-us-east-1}
     ports:
       - "8000:8000"
+    volumes:
+      - archives:/data/archive
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/ready', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.workers.worker"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-arp}:${POSTGRES_PASSWORD:-arp}@postgres:5432/${POSTGRES_DB:-arp}
+      DATABASE_APP_URL: postgresql+asyncpg://${POSTGRES_APP_USER:-aether_app}:${POSTGRES_APP_PASSWORD:-aether_app_dev}@postgres:5432/${POSTGRES_DB:-arp}
+      REDIS_URL: redis://redis:6379/0
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-false}
+      BOOTSTRAP_API_KEY: ${BOOTSTRAP_API_KEY:-dev-admin-key-change-me}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      ASYNC_EXECUTION: ${ASYNC_EXECUTION:-false}
+      ASYNC_INGESTION: ${ASYNC_INGESTION:-false}
+      WORKER_STREAM: ${WORKER_STREAM:-aether:jobs}
+      WORKER_GROUP: ${WORKER_GROUP:-aether-workers}
+      WORKER_MAX_ATTEMPTS: ${WORKER_MAX_ATTEMPTS:-3}
+      WORKER_DEAD_LETTER_STREAM: ${WORKER_DEAD_LETTER_STREAM:-aether:jobs:dead}
+      WORKER_METRICS_PORT: ${WORKER_METRICS_PORT:-9100}
+      ARCHIVE_ENABLED: ${ARCHIVE_ENABLED:-false}
+      ARCHIVE_BACKEND: ${ARCHIVE_BACKEND:-local}
+      ARCHIVE_DIR: /data/archive
+      ARCHIVE_S3_BUCKET: ${ARCHIVE_S3_BUCKET:-}
+      ARCHIVE_S3_PREFIX: ${ARCHIVE_S3_PREFIX:-}
+      ARCHIVE_S3_ENDPOINT_URL: ${ARCHIVE_S3_ENDPOINT_URL:-}
+      ARCHIVE_S3_REGION: ${ARCHIVE_S3_REGION:-us-east-1}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    volumes:
+      - archives:/data/archive
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    expose:
+      - "9100"
+    restart: unless-stopped
+
+  scheduler:
+    build: ./backend
+    command: ["python", "-m", "app.jobs.scheduler"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-arp}:${POSTGRES_PASSWORD:-arp}@postgres:5432/${POSTGRES_DB:-arp}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      RETENTION_ENABLED: ${RETENTION_ENABLED:-false}
+      RETENTION_INTERVAL_SECONDS: ${RETENTION_INTERVAL_SECONDS:-86400}
+      ARCHIVE_VERIFY_INTERVAL_SECONDS: ${ARCHIVE_VERIFY_INTERVAL_SECONDS:-86400}
+      SCHEDULER_RUN_ON_START: ${SCHEDULER_RUN_ON_START:-false}
+      ARCHIVE_ENABLED: ${ARCHIVE_ENABLED:-false}
+      ARCHIVE_BACKEND: ${ARCHIVE_BACKEND:-local}
+      ARCHIVE_DIR: /data/archive
+      ARCHIVE_S3_BUCKET: ${ARCHIVE_S3_BUCKET:-}
+      ARCHIVE_S3_PREFIX: ${ARCHIVE_S3_PREFIX:-}
+      ARCHIVE_S3_ENDPOINT_URL: ${ARCHIVE_S3_ENDPOINT_URL:-}
+      ARCHIVE_S3_REGION: ${ARCHIVE_S3_REGION:-us-east-1}
+    volumes:
+      - archives:/data/archive
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_AETHER_API_KEY: ${VITE_AETHER_API_KEY:-}
     ports:
       - "5173:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
 
   prometheus:
     image: prom/prometheus:latest
@@ -47,13 +160,20 @@ services:
       - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
       - "9090:9090"
+    restart: unless-stopped
 
   grafana:
     image: grafana/grafana:latest
     ports:
       - "3000:3000"
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:latest
@@ -63,6 +183,8 @@ services:
     ports:
       - "4317:4317"
       - "4318:4318"
+    restart: unless-stopped
 
 volumes:
   pgdata:
+  archives:

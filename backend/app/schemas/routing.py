@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 class RoutingRequest(BaseModel):
     task: str
+    agent_name: str | None = None
     constraints: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -20,6 +21,8 @@ class RoutingDecisionRead(BaseModel):
     reason: str | None
     estimated_cost_usd: float | None
     estimated_latency_ms: float | None
+    policy_version: str
+    evidence: dict[str, Any]
     created_at: datetime
 
     model_config = {"from_attributes": True}

@@ -1,91 +1,177 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import CostRecommendation, LLMModel
+from app.core.pagination import PageParams, fetch_page
+from app.models.entities import CostRecommendation
 from app.models.trace import AgentTrace, Span
 from app.services.models import list_models
 
 
-async def generate_recommendations(db: AsyncSession) -> list[CostRecommendation]:
-    # clear open recs? keep simple: add new
-    models = await list_models(db)
-    model_by_id = {m.id: m for m in models}
-    # aggregate span cost by model
-    res = await db.execute(
-        select(Span.model, func.sum(Span.cost_usd), func.count(Span.id)).group_by(Span.model)
+async def _open_titles(db: AsyncSession, tenant_id: uuid.UUID) -> set[str]:
+    rows = await db.execute(
+        select(CostRecommendation.title).where(
+            CostRecommendation.tenant_id == tenant_id,
+            CostRecommendation.status == "open",
+        )
     )
-    rows = res.all()
-    recs: list[CostRecommendation] = []
+    return set(rows.scalars().all())
 
-    # 1. Expensive model usage
-    for model_name, cost, cnt in rows:
-        if not model_name or cost is None or cost < 0.5:
+
+async def generate_recommendations(
+    db: AsyncSession, tenant_id: uuid.UUID
+) -> list[CostRecommendation]:
+    models = await list_models(db, tenant_id)
+    models_by_name = {model.model_id: model for model in models}
+    existing_titles = await _open_titles(db, tenant_id)
+
+    rows = (
+        await db.execute(
+            select(
+                Span.model,
+                func.sum(Span.cost_usd),
+                func.sum(Span.tokens_input),
+                func.sum(Span.tokens_output),
+                func.count(Span.id),
+            )
+            .where(Span.tenant_id == tenant_id, Span.model.is_not(None))
+            .group_by(Span.model)
+        )
+    ).all()
+
+    recommendations: list[CostRecommendation] = []
+
+    for model_name, spend, tokens_in, tokens_out, calls in rows:
+        model = models_by_name.get(model_name)
+        if model is None or spend is None or float(spend) < 0.5:
             continue
-        # find cheaper alternative
-        alt = None
-        for m in models:
-            if m.model_id == model_name:
-                continue
-            if m.cost_output_per_1k < (next((x.cost_output_per_1k for x in models if x.model_id == model_name), 1e9)):
-                alt = m
-                break
-        if alt:
-            savings = float(cost) * 0.4
-            recs.append(CostRecommendation(
-                title=f"Route low-complexity calls away from {model_name}",
-                description=f"{model_name} incurred ${cost:.2f} across {cnt} calls. Consider routing simpler tasks to {alt.model_id} (est. 40% savings).",
+
+        alternatives = [
+            candidate
+            for candidate in models
+            if candidate.id != model.id
+            and candidate.cost_input_per_1k <= model.cost_input_per_1k
+            and candidate.cost_output_per_1k <= model.cost_output_per_1k
+        ]
+        if not alternatives:
+            continue
+        alternative = min(
+            alternatives,
+            key=lambda candidate: (
+                candidate.cost_input_per_1k + candidate.cost_output_per_1k
+            ),
+        )
+        counterfactual_cost = (
+            (int(tokens_in or 0) / 1000.0) * alternative.cost_input_per_1k
+            + (int(tokens_out or 0) / 1000.0) * alternative.cost_output_per_1k
+        )
+        savings = max(0.0, float(spend) - counterfactual_cost)
+        if savings <= 0:
+            continue
+
+        title = f"Route {model_name} traffic to {alternative.model_id}"
+        if title in existing_titles:
+            continue
+        recommendations.append(
+            CostRecommendation(
+                tenant_id=tenant_id,
+                title=title,
+                description=(
+                    f"{model_name} cost ${float(spend):.2f} across {int(calls)} calls. "
+                    f"Replaying the same token counts at {alternative.model_id} prices would "
+                    f"cost ${counterfactual_cost:.2f}. This is a price counterfactual, not a "
+                    f"measured quality-equivalent result; validate with a benchmark first."
+                ),
                 category="model_routing",
-                estimated_savings_usd=savings,
-                evidence={"model": model_name, "cost": float(cost), "calls": int(cnt), "alternative": alt.model_id},
-            ))
+                estimated_savings_usd=round(savings, 4),
+                evidence={
+                    "model": model_name,
+                    "alternative": alternative.model_id,
+                    "spend_usd": round(float(spend), 4),
+                    "counterfactual_cost_usd": round(counterfactual_cost, 4),
+                    "tokens_input": int(tokens_in or 0),
+                    "tokens_output": int(tokens_out or 0),
+                    "calls": int(calls),
+                    "method": "price_counterfactual",
+                },
+            )
+        )
 
-    # 2. Retry waste
-    res2 = await db.execute(select(func.count()).select_from(AgentTrace).where(AgentTrace.status == "failed"))
-    failed = res2.scalar_one()
-    total = (await db.execute(select(func.count()).select_from(AgentTrace))).scalar_one()
-    if total and failed / total > 0.1:
-        recs.append(CostRecommendation(
-            title="High failure rate increases retry cost",
-            description=f"{failed}/{total} traces failed. Improving prompts/tools could reduce wasted inference spend.",
-            category="reliability",
-            estimated_savings_usd=failed * 0.01,
-            evidence={"failed": failed, "total": total},
-        ))
+    failed = (
+        await db.execute(
+            select(func.count())
+            .select_from(AgentTrace)
+            .where(AgentTrace.tenant_id == tenant_id, AgentTrace.status == "failed")
+        )
+    ).scalar_one()
+    total = (
+        await db.execute(
+            select(func.count())
+            .select_from(AgentTrace)
+            .where(AgentTrace.tenant_id == tenant_id)
+        )
+    ).scalar_one()
+    total_spend = (
+        await db.execute(
+            select(func.coalesce(func.sum(AgentTrace.total_cost_usd), 0.0)).where(
+                AgentTrace.tenant_id == tenant_id
+            )
+        )
+    ).scalar_one()
 
-    # 3. Caching suggestion
-    recs.append(CostRecommendation(
-        title="Enable semantic caching for repeated queries",
-        description="Detected repeated LLM calls. A semantic cache (Redis) can cut redundant inference by 20-40%.",
-        category="caching",
-        estimated_savings_usd=0.0,
-        evidence={},
-    ))
+    if total and failed and total_spend:
+        title = "Reduce failed-trace spend"
+        if title not in existing_titles:
+            avg_cost = float(total_spend) / int(total)
+            recommendations.append(
+                CostRecommendation(
+                    tenant_id=tenant_id,
+                    title=title,
+                    description=(
+                        f"{int(failed)}/{int(total)} traces failed. If failure spend could be "
+                        f"avoided, the upper-bound saving is ${failed * avg_cost:.2f}. "
+                        f"This assumes failed traces produce no business value."
+                    ),
+                    category="reliability",
+                    estimated_savings_usd=round(failed * avg_cost, 4),
+                    evidence={
+                        "failed_traces": int(failed),
+                        "total_traces": int(total),
+                        "average_trace_cost_usd": round(avg_cost, 6),
+                        "method": "upper_bound",
+                    },
+                )
+            )
 
-    # 4. Prompt compression
-    recs.append(CostRecommendation(
-        title="Compress verbose system prompts",
-        description="Long system prompts inflate input tokens. Trim and template to reduce input cost.",
-        category="prompt_optimization",
-        estimated_savings_usd=0.0,
-        evidence={},
-    ))
-
-    for r in recs:
-        db.add(r)
+    for recommendation in recommendations:
+        db.add(recommendation)
     await db.commit()
-    for r in recs:
-        await db.refresh(r)
-    return recs
+    for recommendation in recommendations:
+        await db.refresh(recommendation)
+    return recommendations
 
 
-async def list_recommendations(db: AsyncSession, status: str | None = None) -> list[CostRecommendation]:
-    stmt = select(CostRecommendation)
+async def list_recommendations(
+    db: AsyncSession, tenant_id: uuid.UUID, status: str | None = None
+) -> list[CostRecommendation]:
+    stmt = select(CostRecommendation).where(CostRecommendation.tenant_id == tenant_id)
     if status:
         stmt = stmt.where(CostRecommendation.status == status)
     stmt = stmt.order_by(CostRecommendation.created_at.desc())
     return list((await db.execute(stmt)).scalars().all())
+
+
+async def list_recommendations_page(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    params: PageParams,
+    status: str | None = None,
+) -> tuple[list[CostRecommendation], int]:
+    stmt = select(CostRecommendation).where(CostRecommendation.tenant_id == tenant_id)
+    if status:
+        stmt = stmt.where(CostRecommendation.status == status)
+    stmt = stmt.order_by(CostRecommendation.created_at.desc())
+    return await fetch_page(db, stmt, params)

@@ -31,7 +31,7 @@ def call(path, payload=None, method="POST"):
 
 def main():
     rng = random.Random(42)
-    models = call("/models", method="GET")
+    models = call("/models", method="GET")["items"]
     for _ in range(COUNT):
         trace = call(
             "/traces",

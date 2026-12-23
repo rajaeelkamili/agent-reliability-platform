@@ -1,0 +1,24 @@
+{
+  "run_id": "load-244ea09d",
+  "base_url": "http://127.0.0.1:8000",
+  "mode": "mixed",
+  "requests": 1000,
+  "concurrency": 20,
+  "wall_seconds": 14.73,
+  "throughput_rps": 67.89,
+  "succeeded": 1000,
+  "failed": 0,
+  "statuses": {
+    "200": 500,
+    "202": 500
+  },
+  "errors": {},
+  "latency_ms": {
+    "min": 98.93,
+    "p50": 269.77,
+    "p95": 479.72,
+    "p99": 603.26,
+    "max": 1169.29,
+    "mean": 292.6
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "run_id": "load-da03da38",
+  "base_url": "http://127.0.0.1:8000",
+  "mode": "ingest",
+  "requests": 1000,
+  "concurrency": 20,
+  "wall_seconds": 20.63,
+  "throughput_rps": 48.47,
+  "succeeded": 1000,
+  "failed": 0,
+  "statuses": {
+    "202": 1000
+  },
+  "errors": {},
+  "latency_ms": {
+    "min": 214.01,
+    "p50": 385.21,
+    "p95": 667.94,
+    "p99": 866.07,
+    "max": 1149.17,
+    "mean": 410.21
+  }
+}

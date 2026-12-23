@@ -1,0 +1,23 @@
+{
+  "run_id": "load-f43902dc",
+  "base_url": "http://127.0.0.1:8000",
+  "mode": "read",
+  "requests": 2000,
+  "concurrency": 20,
+  "wall_seconds": 17.327,
+  "throughput_rps": 115.43,
+  "succeeded": 2000,
+  "failed": 0,
+  "statuses": {
+    "200": 2000
+  },
+  "errors": {},
+  "latency_ms": {
+    "min": 83.37,
+    "p50": 157.26,
+    "p95": 281.93,
+    "p99": 395.2,
+    "max": 580.75,
+    "mean": 172.75
+  }
+}
